@@ -1,0 +1,1104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Will It Train? — gpu-training-notebooks</title>
+<meta name="description" content="Will this fine-tune fit on this GPU, and how long will it take? Every byte of a training step, animated, with real measurements from Colab projected on top.">
+</head>
+<body>
+<style>
+:root {
+  --ground:   #e6ebec;
+  --panel:    #f9fbfb;
+  --line:     #cdd6d8;
+  --line-soft:#dde4e5;
+  --ink:      #12181b;
+  --ink-2:    #4a585d;
+  --ink-3:    #6f8085;
+  --accent:   #0a6f78;
+  --weights:  #3f56b8;
+  --optim:    #83408c;
+  --ref:      #b07cc0;
+  --casts:    #8aa0e0;
+  --acts:     #0a8f86;
+  --logits:   #c98a2c;
+  --grads:    #d0546b;
+  --temp:     #e9b3bd;
+  --overhead: #9aa8ac;
+  --meas:     #12181b;
+  --yes:      #17694a;
+  --tight:    #945c05;
+  --no:       #a33131;
+  --shadow:   0 1px 2px rgba(18,24,27,.06), 0 10px 30px -20px rgba(18,24,27,.4);
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+  --serif: ui-serif, Charter, "Bitstream Charter", "Iowan Old Style", "Source Serif Pro", Georgia, serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground:   #0d1215;
+    --panel:    #151d21;
+    --line:     #2c3a40;
+    --line-soft:#243136;
+    --ink:      #e3ebee;
+    --ink-2:    #a4b5bb;
+    --ink-3:    #7c9099;
+    --accent:   #4fd0d8;
+    --weights:  #8fa0f0;
+    --optim:    #c78fd0;
+    --ref:      #e2bde8;
+    --casts:    #5d6fb0;
+    --acts:     #4fd0c4;
+    --logits:   #e8b065;
+    --grads:    #f08497;
+    --temp:     #7a4450;
+    --overhead: #4d6168;
+    --meas:     #ffffff;
+    --yes:      #5bc596;
+    --tight:    #e0b25c;
+    --no:       #ef8b8b;
+    --shadow:   0 1px 2px rgba(0,0,0,.4), 0 12px 34px -22px rgba(0,0,0,1);
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--ground); color: var(--ink);
+  font-family: var(--serif); font-size: 16px; line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1180px; margin: 0 auto; padding: 48px 22px 80px; }
+header { max-width: 760px; margin-bottom: 30px; }
+h1 {
+  font-family: var(--mono); font-weight: 600; font-size: clamp(32px, 6vw, 48px);
+  letter-spacing: -.03em; margin: 0 0 12px; line-height: 1.05;
+}
+.sub { margin: 0; color: var(--ink-2); font-size: 17px; }
+.sub a { color: var(--accent); }
+h2 {
+  font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--ink-3); font-weight: 600; margin: 0 0 12px;
+  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+}
+h2 .aside { text-transform: none; letter-spacing: 0; font-weight: 400; }
+
+.layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 28px; align-items: start; }
+@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+
+/* ---- controls ----------------------------------------------------------- */
+.ask { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 15px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 18px; box-shadow: var(--shadow); }
+@media (max-width: 900px) { .ask { position: static; } }
+.q { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.q[hidden] { display: none; }
+.lbl {
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--ink-3);
+  display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+}
+.lbl .v { color: var(--accent); font-variant-numeric: tabular-nums; text-transform: none; letter-spacing: 0; }
+select {
+  font-family: var(--mono); font-size: 13.5px; color: var(--ink);
+  background: var(--ground); border: 1px solid var(--line);
+  border-radius: 5px; padding: 9px 10px; width: 100%;
+}
+input[type="range"] { width: 100%; accent-color: var(--accent); margin: 2px 0; }
+.seg { display: flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
+.seg button {
+  flex: 1; font-family: var(--mono); font-size: 12px; padding: 8px 3px;
+  background: var(--ground); color: var(--ink-2); border: 0;
+  border-right: 1px solid var(--line); cursor: pointer; white-space: nowrap;
+}
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--panel); font-weight: 600; }
+.seg button:disabled { opacity: .35; cursor: not-allowed; }
+:where(select, button, input, rect, circle):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+/* ---- cards -------------------------------------------------------------- */
+.results { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  box-shadow: var(--shadow); padding: 22px 22px 20px; min-width: 0;
+}
+.headline {
+  font-family: var(--mono); font-size: clamp(22px, 3.4vw, 31px); font-weight: 600;
+  letter-spacing: -.02em; line-height: 1.15; margin: 0 0 8px; text-wrap: balance;
+}
+.headline.yes   { color: var(--yes); }
+.headline.tight { color: var(--tight); }
+.headline.no    { color: var(--no); }
+.because { margin: 0; color: var(--ink-2); font-size: 15.5px; }
+.because b { color: var(--ink); font-weight: 600; }
+
+.bar-block { margin-top: 20px; }
+.bar-label {
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--ink-3); margin-bottom: 8px; display: flex; justify-content: space-between; gap: 10px;
+}
+.bar { position: relative; display: flex; height: 34px; border-radius: 4px; overflow: visible; background: var(--line-soft); }
+.bar > .s { transition: width .25s ease; height: 100%; }
+.bar > .s:first-child { border-radius: 4px 0 0 4px; }
+.bar .limit { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--no); }
+.bar .mmark { position: absolute; top: -9px; bottom: -9px; width: 0; border-left: 2px dashed var(--meas); }
+.bar .mmark span { position: absolute; top: -18px; left: -4px; font-family: var(--mono); font-size: 10.5px; white-space: nowrap; color: var(--ink); }
+.key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); }
+.key span { display: flex; align-items: center; gap: 6px; }
+.key i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+.key .n { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; margin-top: 18px;
+  background: var(--line-soft); border: 1px solid var(--line-soft); border-radius: 5px; overflow: hidden; }
+.stat { background: var(--panel); padding: 10px 12px; }
+.stat .k { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.stat .x { font-family: var(--mono); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.stat .s { font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+@media (max-width: 640px) { .stats { grid-template-columns: 1fr 1fr; } }
+
+/* ---- charts ------------------------------------------------------------- */
+svg { display: block; width: 100%; height: auto; overflow: visible; }
+svg text { font-family: var(--mono); fill: var(--ink-3); font-size: 10.5px; }
+svg .axis { stroke: var(--line); }
+svg .grid { stroke: var(--line-soft); }
+svg .cap  { stroke: var(--no); stroke-dasharray: 5 4; stroke-width: 1.5; }
+svg .cursor { stroke: var(--ink); stroke-width: 1; }
+svg .mline { fill: none; stroke: var(--meas); stroke-width: 2; stroke-linejoin: round; }
+svg .mdot { fill: var(--meas); }
+.tl-ctrl { display: flex; align-items: center; gap: 12px; margin-top: 10px; font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
+.tl-ctrl button { font-family: var(--mono); font-size: 12px; border: 1px solid var(--line); background: var(--ground);
+  color: var(--ink); border-radius: 4px; padding: 5px 10px; cursor: pointer; }
+.tl-ctrl input { flex: 1; }
+.tl-read { font-family: var(--mono); font-size: 12px; color: var(--ink-2); margin-top: 8px; min-height: 2.6em; }
+.tl-read b { color: var(--ink); }
+
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+@media (max-width: 1100px) { .two { grid-template-columns: 1fr; } }
+.hm rect.cell { cursor: pointer; stroke: var(--panel); stroke-width: 2; }
+.hm rect.cell:hover { stroke: var(--ink); }
+.hm rect.cur { fill: none; stroke: var(--ink); stroke-width: 2.5; pointer-events: none; }
+.hm text.v { font-size: 10.5px; fill: #fff; pointer-events: none; font-variant-numeric: tabular-nums; }
+.hm text.v.dark { fill: #12181b; }
+.legend-scale { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); margin-top: 8px; }
+.legend-scale .ramp { flex: 1; height: 8px; border-radius: 4px; }
+
+/* ---- fixes -------------------------------------------------------------- */
+.fixes ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.fixes li button {
+  width: 100%; text-align: left; display: flex; justify-content: space-between; gap: 12px; align-items: center;
+  font-family: var(--mono); font-size: 12.5px; color: var(--ink); background: var(--ground);
+  border: 1px solid var(--line); border-radius: 5px; padding: 9px 11px; cursor: pointer;
+}
+.fixes li button:hover { border-color: var(--accent); }
+.fixes .d { color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; display: flex; gap: 10px; align-items: center; }
+.fixes .mini { width: 90px; height: 6px; background: var(--line-soft); border-radius: 3px; overflow: hidden; display: inline-block; }
+.fixes .mini i { display: block; height: 100%; background: var(--yes); }
+.fixes .none { font-family: var(--mono); font-size: 12.5px; color: var(--ink-3); margin: 0; }
+
+/* ---- measured ----------------------------------------------------------- */
+.cta { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
+.cta p { margin: 0; flex: 1 1 320px; color: var(--ink-2); font-size: 15px; }
+.btn {
+  display: inline-flex; gap: 8px; align-items: center; font-family: var(--mono); font-size: 13px; font-weight: 600;
+  background: var(--accent); color: var(--panel); border-radius: 5px; padding: 10px 14px; text-decoration: none; border: 0; cursor: pointer;
+}
+.btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+.drop { margin-top: 14px; border: 1.5px dashed var(--line); border-radius: 6px; padding: 14px; text-align: center;
+  font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+.drop.over { border-color: var(--accent); color: var(--accent); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.chip { font-family: var(--mono); font-size: 11.5px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; color: var(--ink-2); }
+.chip b { color: var(--ink); }
+.mtable { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11.5px; margin-top: 14px; }
+.mtable th { text-align: left; font-weight: 600; color: var(--ink-3); border-bottom: 1px solid var(--line); padding: 5px 6px; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; }
+.mtable td { border-bottom: 1px solid var(--line-soft); padding: 5px 6px; font-variant-numeric: tabular-nums; }
+.mtable tr { cursor: pointer; }
+.mtable tr:hover td { background: var(--ground); }
+.mtable tr.on td { background: var(--line-soft); }
+.err-ok { color: var(--yes); } .err-mid { color: var(--tight); } .err-bad { color: var(--no); }
+.scroll { overflow-x: auto; }
+
+.note {
+  font-family: var(--mono); font-size: 12.5px; line-height: 1.7; color: var(--ink-3);
+  border-left: 2px solid var(--line); padding-left: 14px; margin: 0;
+}
+.note b { color: var(--ink-2); font-weight: 600; }
+.note p { margin: 0 0 8px; }
+
+.tip { position: fixed; pointer-events: none; z-index: 10; background: var(--ink); color: var(--panel);
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.5; padding: 7px 9px; border-radius: 4px; opacity: 0; transition: opacity .1s; max-width: 280px; }
+
+footer { border-top: 1px solid var(--line); padding-top: 20px; margin-top: 36px; font-size: 15px; color: var(--ink-3); max-width: 820px; }
+footer a { color: var(--accent); text-underline-offset: 3px; }
+footer p { margin: 0 0 8px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<div class="page">
+  <header>
+    <h1>Will it train?</h1>
+    <p class="sub">What a fine-tune actually puts on each GPU, byte by byte and moment by moment.
+    It tells you whether the run fits, what to change if it doesn't, and roughly how long it takes.
+    Then <a href="#measured">run the companion notebook on Colab</a> to measure the same steps on
+    a real GPU and draw the results over the prediction.</p>
+  </header>
+
+  <div class="layout">
+    <aside class="ask" aria-label="Training configuration">
+      <div class="q">
+        <label class="lbl" for="model">Model</label>
+        <select id="model"></select>
+      </div>
+      <div class="row2">
+        <div class="q">
+          <label class="lbl" for="gpu">GPU</label>
+          <select id="gpu"></select>
+        </div>
+        <div class="q">
+          <span class="lbl">Count</span>
+          <div class="seg" data-key="n" role="group" aria-label="Number of GPUs">
+            <button type="button" data-val="1">1</button><button type="button" data-val="2">2</button>
+            <button type="button" data-val="4">4</button><button type="button" data-val="8">8</button>
+          </div>
+        </div>
+      </div>
+      <div class="q">
+        <span class="lbl">Method</span>
+        <div class="seg" data-key="method" role="group" aria-label="Fine-tuning method">
+          <button type="button" data-val="full">Full</button><button type="button" data-val="lora">LoRA</button>
+          <button type="button" data-val="qlora">QLoRA</button>
+        </div>
+      </div>
+      <div class="q">
+        <span class="lbl">Objective</span>
+        <div class="seg" data-key="objective" role="group" aria-label="Training objective">
+          <button type="button" data-val="sft">SFT</button><button type="button" data-val="dpo">DPO</button>
+        </div>
+      </div>
+      <div class="q">
+        <label class="lbl" for="seq">Sequence length <span class="v" id="seq-val"></span></label>
+        <input type="range" id="seq" min="0" max="5" step="1">
+      </div>
+      <div class="q">
+        <span class="lbl">Micro-batch per GPU</span>
+        <div class="seg" data-key="mb" role="group" aria-label="Micro-batch size per GPU">
+          <button type="button" data-val="1">1</button><button type="button" data-val="2">2</button>
+          <button type="button" data-val="4">4</button><button type="button" data-val="8">8</button>
+          <button type="button" data-val="16">16</button>
+        </div>
+      </div>
+      <div class="row2">
+        <div class="q">
+          <span class="lbl">Checkpointing</span>
+          <div class="seg" data-key="ckpt" role="group" aria-label="Gradient checkpointing">
+            <button type="button" data-val="0">off</button><button type="button" data-val="1">on</button>
+          </div>
+        </div>
+        <div class="q">
+          <span class="lbl">Adam</span>
+          <div class="seg" data-key="optim" role="group" aria-label="Optimizer">
+            <button type="button" data-val="adamw">32-bit</button><button type="button" data-val="adamw8bit">8-bit</button>
+          </div>
+        </div>
+      </div>
+      <div class="q">
+        <span class="lbl">Sharding</span>
+        <div class="seg" data-key="shard" role="group" aria-label="Sharding strategy">
+          <button type="button" data-val="ddp">DDP</button><button type="button" data-val="zero2">ZeRO-2</button>
+          <button type="button" data-val="zero3">ZeRO-3</button>
+        </div>
+      </div>
+      <div class="q" id="rank-q">
+        <span class="lbl">LoRA rank · all 7 projections</span>
+        <div class="seg" data-key="rank" role="group" aria-label="LoRA rank">
+          <button type="button" data-val="8">8</button><button type="button" data-val="16">16</button>
+          <button type="button" data-val="64">64</button><button type="button" data-val="256">256</button>
+        </div>
+      </div>
+      <div class="q">
+        <label class="lbl" for="tokens">Training tokens <span class="v" id="tokens-val"></span></label>
+        <input type="range" id="tokens" min="0" max="6" step="1">
+      </div>
+    </aside>
+
+    <main class="results">
+      <section class="card" aria-live="polite">
+        <p class="headline" id="headline"></p>
+        <p class="because" id="because"></p>
+        <div class="bar-block">
+          <div class="bar-label"><span id="bar-label"></span><span id="bar-total"></span></div>
+          <div class="bar" id="bar"></div>
+          <div class="key" id="key"></div>
+        </div>
+        <div class="stats" id="stats"></div>
+      </section>
+
+      <section class="card">
+        <h2>Inside one training step <span class="aside" id="tl-aside"></span></h2>
+        <div id="timeline"></div>
+        <div class="tl-ctrl">
+          <button type="button" id="tl-play" aria-label="Play or pause the step animation">❚❚ pause</button>
+          <input type="range" id="tl-scrub" min="0" max="1000" value="0" aria-label="Position within the step">
+        </div>
+        <div class="tl-read" id="tl-read"></div>
+      </section>
+
+      <div class="two">
+        <section class="card">
+          <h2>Where the fit line is <span class="aside">seq × micro-batch · click a cell</span></h2>
+          <div id="heat" class="hm"></div>
+          <div class="legend-scale"><span>0%</span><span class="ramp" id="ramp"></span><span>100%</span><span style="color:var(--no)">OOM</span></div>
+        </section>
+        <section class="card">
+          <h2>Every model, every method <span class="aside">on this GPU setup</span></h2>
+          <div id="matrix" class="hm"></div>
+          <div class="legend-scale"><span>per-GPU peak as a share of the card, at your seq / batch / options</span></div>
+        </section>
+      </div>
+
+      <section class="card fixes">
+        <h2 id="fixes-title"></h2>
+        <div id="fixes"></div>
+      </section>
+
+      <section class="card" id="measured">
+        <h2>Measured on a real GPU <span class="aside" id="m-aside"></span></h2>
+        <div id="m-body"></div>
+        <div class="drop" id="drop">Drop a <code>will_it_train_results.json</code> from the notebook here, or
+          <label style="color:var(--accent);cursor:pointer;text-decoration:underline">choose a file<input type="file" id="file" accept=".json,application/json" hidden></label></div>
+      </section>
+
+      <section class="card">
+        <h2>The arithmetic</h2>
+        <div class="note" id="note"></div>
+      </section>
+    </main>
+  </div>
+
+  <footer>
+    <p>Throughput uses an <b>assumed</b> utilization (MFU) until you load a measured run from the
+    same GPU, which replaces it with the measured value. Treat hours as ±50% before that.
+    Serving instead of training? Try <a href="will-it-fit.html">Will it fit?</a>. The companion
+    notebook is <a href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/Will_It_Train_Measured.ipynb">Will_It_Train_Measured</a>,
+    and the method comparison it builds on is
+    <a href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/LoRA_QLoRA_FineTuning.ipynb">LoRA vs QLoRA vs Full</a>.</p>
+  </footer>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+"use strict";
+/* MODEL-START — tools/verify_will_it_train.py extracts everything down to MODEL-END and runs it
+   against the Python in Will_It_Train_Measured.ipynb. Do not move these markers. */
+// Dense fp16/bf16 matmul peak in TFLOP/s. mfu = assumed model-FLOPs utilization.
+const TRAIN_GPUS = {
+  "T4":        {vram:16, tflops:65,  bf16:false, mfu:0.30, tier:"Colab / Kaggle free"},
+  "L4":        {vram:24, tflops:121, bf16:true,  mfu:0.35, tier:"Colab Pro"},
+  "A10G":      {vram:24, tflops:125, bf16:true,  mfu:0.35, tier:"cloud"},
+  "A100 40GB": {vram:40, tflops:312, bf16:true,  mfu:0.40, tier:"Colab Pro"},
+  "A100 80GB": {vram:80, tflops:312, bf16:true,  mfu:0.40, tier:"cloud"},
+  "H100 80GB": {vram:80, tflops:989, bf16:true,  mfu:0.35, tier:"cloud"},
+};
+// Architecture as published in each model's config.json. params_b is the published size;
+// the verifier checks the architecture adds up to it.
+const TRAIN_MODELS = {
+  "Qwen2.5-0.5B": {params_b:0.49, layers:24, hidden:896,  inter:4864,  heads:14, kv_heads:2, head_dim:64,  vocab:151936, tied:true,  qkv_bias:true},
+  "Qwen2.5-1.5B": {params_b:1.54, layers:28, hidden:1536, inter:8960,  heads:12, kv_heads:2, head_dim:128, vocab:151936, tied:true,  qkv_bias:true},
+  "Qwen2.5-3B":   {params_b:3.09, layers:36, hidden:2048, inter:11008, heads:16, kv_heads:2, head_dim:128, vocab:151936, tied:true,  qkv_bias:true},
+  "Qwen2.5-7B":   {params_b:7.62, layers:28, hidden:3584, inter:18944, heads:28, kv_heads:4, head_dim:128, vocab:152064, tied:false, qkv_bias:true},
+  "Llama-3.1-8B": {params_b:8.03, layers:32, hidden:4096, inter:14336, heads:32, kv_heads:8, head_dim:128, vocab:128256, tied:false, qkv_bias:false},
+  "Qwen2.5-14B":  {params_b:14.77,layers:48, hidden:5120, inter:13824, heads:40, kv_heads:8, head_dim:128, vocab:152064, tied:false, qkv_bias:true},
+};
+const CUDA_CONTEXT_GB = 1.0;    // CUDA context + cuBLAS/cuDNN workspaces, per GPU, outside PyTorch's allocator
+const FRAG_HEADROOM   = 0.95;   // the caching allocator rarely lets you use the last 5%
+const NF4_BYTES       = 0.5 + 0.127 / 8;  // 4-bit weights + double-quantized absmax constants
+const LOGIT_BYTES     = 2 + 4 + 4;        // fp16 logits, the fp32 copy for the loss, its log-softmax
+const QLORA_MFU_SCALE = 0.6;              // dequantizing every weight on every pass costs time
+const SHARD_SCALING   = {ddp: 0.92, zero2: 0.88, zero3: 0.75};  // multi-GPU efficiency, assumed
+
+/* The seven projections LoRA attaches to in every block: q, k, v, o, gate, up, down. */
+function linearShapes(m) {
+  const q = m.heads * m.head_dim, kv = m.kv_heads * m.head_dim;
+  return [[m.hidden, q], [m.hidden, kv], [m.hidden, kv], [q, m.hidden],
+          [m.hidden, m.inter], [m.hidden, m.inter], [m.inter, m.hidden]];
+}
+
+function paramCounts(m) {
+  const q = m.heads * m.head_dim, kv = m.kv_heads * m.head_dim;
+  const linear = m.layers * linearShapes(m).reduce((s, [a, b]) => s + a * b, 0);
+  const embed  = m.vocab * m.hidden;
+  const head   = m.tied ? 0 : embed;
+  const small  = m.layers * (2 * m.hidden + (m.qkv_bias ? q + 2 * kv : 0)) + m.hidden;
+  return {linear, other: embed + head + small, total: linear + embed + head + small,
+          matmul: linear + embed};   // the LM head is a matmul even when it is tied
+}
+
+function loraParams(m, rank) {
+  return rank * m.layers * linearShapes(m).reduce((s, [a, b]) => s + a + b, 0);
+}
+
+/* Bytes autograd keeps per token per block for the backward pass (fp16, fused attention:
+   no seq×seq score matrix is stored). */
+function actBytesPerTokenLayer(m) {
+  const q = m.heads * m.head_dim, kv = m.kv_heads * m.head_dim;
+  //  norm in, norm out, q/k/v out, attn out, residual in, mlp-norm out    gate, up, act(gate), product
+  return 2 * (m.hidden + m.hidden + q + 2 * kv + q + m.hidden + m.hidden) + 2 * 4 * m.inter;
+}
+
+/* Per-GPU memory and throughput for one training configuration, in bytes. Three moments can
+   set the peak: the end of the forward pass, the end of the backward pass, and the optimizer
+   step. They are not all alive at once: activations are freed as gradients arrive. */
+function trainFit(c) {
+  const g = TRAIN_GPUS[c.gpu], m = TRAIN_MODELS[c.model], k = paramCounts(m);
+  const n = c.n, shard = n > 1 ? c.shard : "ddp";
+  const momentBytes = c.optim === "adamw8bit" ? 2 : 8;   // Adam m and v
+  const full = c.method === "full", dpo = c.objective === "dpo";
+
+  // Mixed precision keeps fp32 weights and fp32 gradients for everything trained. For LoRA
+  // the frozen base stays in 16 bits (or 4) and only the adapters are fp32.
+  const trainable = full ? k.total : loraParams(m, c.rank);
+  let weights, grads, optim, ref = 0, casts = 0, gradHead = 0;
+  if (full) {
+    weights  = 4 * k.total;
+    grads    = 4 * k.total;
+    optim    = momentBytes * k.total;
+    casts    = 2 * k.matmul;            // autocast's fp16 copy of each matmul weight, kept for backward
+    gradHead = 4 * m.vocab * m.hidden;  // the LM-head gradient lands while activations are still alive
+    if (dpo) ref = 2 * k.total;         // a frozen fp16 copy of the starting model
+  } else {
+    const base = c.method === "qlora" ? NF4_BYTES * k.linear + 2 * k.other : 2 * k.total;
+    weights = base + 4 * trainable;
+    grads   = 4 * trainable;
+    optim   = momentBytes * trainable;
+    // DPO with adapters: the reference model is the base with the adapter switched off. Free.
+  }
+  // AdamW's multi-tensor step allocates a full-size fp32 temporary; the 8-bit kernel does not.
+  let stepTemp = c.optim === "adamw8bit" ? 0 : 4 * trainable;
+  if (shard === "zero2" || shard === "zero3") { grads /= n; optim /= n; gradHead /= n; stepTemp /= n; }
+  if (shard === "zero3") { weights /= n; ref /= n; casts /= n; }
+
+  const tokens = c.mb * c.seq * (dpo ? 2 : 1);   // DPO runs chosen and rejected together
+  const perTokLayer = actBytesPerTokenLayer(m);
+  const acts = c.ckpt
+    ? tokens * (m.layers * 2 * m.hidden + perTokLayer)   // block inputs + one block recomputed
+    : tokens * m.layers * perTokLayer;
+  const logits = tokens * m.vocab * LOGIT_BYTES;
+
+  const fixed    = weights + optim + ref;
+  const fwdPeak  = fixed + casts + acts + logits + gradHead;
+  const bwdPeak  = fixed + grads;
+  const stepPeak = fixed + grads + stepTemp;
+  const allocated = Math.max(fwdPeak, bwdPeak, stepPeak);
+  const peakPhase = allocated === fwdPeak ? "forward" : allocated === stepPeak ? "optimizer" : "backward";
+  const overhead = CUDA_CONTEXT_GB * 1e9;
+  const total = allocated + overhead;
+  const vram = g.vram * 1e9;
+  const verdict = total <= vram * FRAG_HEADROOM ? "yes" : total <= vram ? "tight" : "no";
+
+  // Throughput: forward = 2 FLOPs per matmul weight per token + causal attention.
+  const q = m.heads * m.head_dim;
+  const fwd = 2 * k.matmul + 2 * m.layers * q * c.seq;
+  const passes = (full ? 3 : 2) + (c.ckpt ? 1 : 0) + (dpo ? 1 : 0);  // LoRA skips weight grads
+  const flopsPerToken = fwd * passes;
+  const mfu = c.mfu || g.mfu;
+  const eff = mfu * (c.method === "qlora" ? QLORA_MFU_SCALE : 1) * (n > 1 ? SHARD_SCALING[shard] : 1);
+  const tokPerSec = n * g.tflops * 1e12 * eff / flopsPerToken;
+  const hours = c.tokens / tokPerSec / 3600;
+
+  return {weights, grads, optim, ref, casts, gradHead, stepTemp, acts, logits, overhead,
+          fwdPeak, bwdPeak, stepPeak, allocated, peakPhase, total, vram, verdict,
+          trainable, totalParams: k.total, perTokLayer, flopsPerToken, tokPerSec, hours,
+          globalBatch: c.mb * n, noBf16: !g.bf16};
+}
+/* MODEL-END */
+
+/* ======================================================================================
+   Everything below is presentation.
+   ====================================================================================== */
+const SEQS = [256, 512, 1024, 2048, 4096, 8192];
+const MBS = [1, 2, 4, 8, 16];
+const TOKENS = [1e6, 3e6, 1e7, 3e7, 1e8, 3e8, 1e9];
+const DEFAULTS = {model: "Qwen2.5-1.5B", gpu: "T4", n: 2, method: "lora", objective: "sft",
+                  seq: 1024, mb: 4, ckpt: 1, optim: "adamw", shard: "ddp", rank: 16, tokens: 1e7};
+const NUMERIC_KEYS = ["n", "seq", "mb", "ckpt", "rank", "tokens"];
+const METHOD_NAME = {full: "full fine-tuning", lora: "LoRA", qlora: "QLoRA"};
+const COLAB = "https://colab.research.google.com/github/sugeerth/gpu-training-notebooks/blob/main/Will_It_Train_Measured.ipynb";
+const $ = id => document.getElementById(id);
+const fmt = (x, d) => x.toLocaleString(undefined, {minimumFractionDigits: d, maximumFractionDigits: d});
+const gb = b => fmt(b / 1e9, Math.abs(b) < 1e9 ? 2 : 1);
+const big = x => x >= 1e9 ? fmt(x / 1e9, x >= 1e10 ? 0 : 1) + "B" : x >= 1e6 ? fmt(x / 1e6, x >= 1e7 ? 0 : 1) + "M" : fmt(x / 1e3, 0) + "K";
+const dur = h => h < 1 / 60 ? "< 1 min" : h < 1 ? fmt(h * 60, 0) + " min" : h < 48 ? fmt(h, h < 10 ? 1 : 0) + " h" : fmt(h / 24, 1) + " days";
+const esc = s => String(s).replace(/[&<>"']/g, ch => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[ch]);
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+let measured = null;    // the loaded payload from the notebook, if any
+let runParam = null;    // its encoded form, kept in the URL so the link stays shareable
+
+/* ---------- state <-> URL ---------- */
+const state = Object.assign({}, DEFAULTS);
+function readHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  for (const key of Object.keys(DEFAULTS)) {
+    if (!h.has(key)) continue;
+    const v = NUMERIC_KEYS.includes(key) ? Number(h.get(key)) : h.get(key);
+    if (key === "model" && !(v in TRAIN_MODELS)) continue;
+    if (key === "gpu" && !(v in TRAIN_GPUS)) continue;
+    if (typeof v === "number" && !isFinite(v)) continue;
+    state[key] = v;
+  }
+  if (!SEQS.includes(state.seq)) state.seq = DEFAULTS.seq;
+  if (!MBS.includes(state.mb)) state.mb = DEFAULTS.mb;
+  if (!TOKENS.includes(state.tokens)) state.tokens = DEFAULTS.tokens;
+  return h.get("run");
+}
+function writeHash() {
+  const p = new URLSearchParams(state);
+  if (runParam) p.set("run", runParam);
+  history.replaceState(null, "", "#" + p.toString());
+}
+function set(patch) { Object.assign(state, patch); writeHash(); render(); }
+
+/* ---------- measured runs ---------- */
+async function decodeRun(b64) {
+  const bin = atob(b64.replace(/-/g, "+").replace(/_/g, "/"));
+  const bytes = Uint8Array.from(bin, ch => ch.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
+  return JSON.parse(await new Response(stream).text());
+}
+function acceptPayload(p) {
+  if (!p || !Array.isArray(p.runs)) throw new Error("not a will-it-train results file");
+  measured = p;
+  try { localStorage.setItem("will-it-train:measured", JSON.stringify(p)); } catch (e) { /* private mode */ }
+}
+function cfgOf(run) {   // a measured run's configuration, completed with page defaults
+  return Object.assign({}, DEFAULTS, {n: 1, shard: "ddp", gpu: measured.gpu_key in TRAIN_GPUS ? measured.gpu_key : state.gpu}, run.cfg);
+}
+function sameCfg(a, b) {
+  for (const k of ["model", "method", "objective", "seq", "mb", "ckpt", "optim"]) if (a[k] !== b[k]) return false;
+  if (a.method !== "full" && a.rank !== b.rank) return false;
+  return a.n === 1 && b.n === 1;
+}
+function matchRun() {
+  if (!measured) return null;
+  return measured.runs.find(r => sameCfg(cfgOf(r), state)) || null;
+}
+function measuredMfu() {   // median of utilization implied by the successful runs on this GPU
+  if (!measured || measured.gpu_key !== state.gpu) return null;
+  const vals = measured.runs.filter(r => !r.oom && r.meas && r.meas.tok_s > 0).map(r => {
+    const c = cfgOf(r), p = trainFit(c);
+    const g = TRAIN_GPUS[c.gpu];
+    return r.meas.tok_s * p.flopsPerToken / (g.tflops * 1e12) / (c.method === "qlora" ? QLORA_MFU_SCALE : 1);
+  }).sort((a, b) => a - b);
+  return vals.length ? vals[Math.floor(vals.length / 2)] : null;
+}
+const cfgForFit = c => { const mfu = measuredMfu(); return mfu ? Object.assign({}, c, {mfu}) : c; };
+
+/* ---------- tooltip ---------- */
+const tip = $("tip");
+function showTip(e, html) { tip.innerHTML = html; tip.style.opacity = 1; moveTip(e); }
+function moveTip(e) {
+  const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
+  tip.style.left = x + "px"; tip.style.top = (e.clientY + 14) + "px";
+}
+function hideTip() { tip.style.opacity = 0; }
+
+/* ---------- controls ---------- */
+for (const name of Object.keys(TRAIN_MODELS)) {
+  const o = document.createElement("option");
+  o.value = name; o.textContent = `${name}  (${TRAIN_MODELS[name].params_b}B)`;
+  $("model").appendChild(o);
+}
+for (const name of Object.keys(TRAIN_GPUS)) {
+  const g = TRAIN_GPUS[name], o = document.createElement("option");
+  o.value = name; o.textContent = `${name} · ${g.vram} GB`;
+  $("gpu").appendChild(o);
+}
+$("model").addEventListener("change", e => set({model: e.target.value}));
+$("gpu").addEventListener("change", e => set({gpu: e.target.value}));
+$("seq").addEventListener("input", e => set({seq: SEQS[+e.target.value]}));
+$("tokens").addEventListener("input", e => set({tokens: TOKENS[+e.target.value]}));
+document.querySelectorAll(".seg").forEach(seg => {
+  const key = seg.dataset.key;
+  seg.querySelectorAll("button").forEach(b => b.addEventListener("click", () =>
+    set({[key]: NUMERIC_KEYS.includes(key) ? Number(b.dataset.val) : b.dataset.val})));
+});
+
+/* ---------- the step timeline (stacked area) ---------- */
+// Layers of memory, bottom to top, and how each evolves across one step.
+const TL_LAYERS = [["weights", "weights"], ["optim", "optimizer state"], ["ref", "DPO reference"],
+                   ["casts", "fp16 weight copies"], ["acts", "saved activations"], ["logits", "logits"],
+                   ["grads", "gradients"], ["temp", "Adam temporaries"]];
+
+/* Points along one step. Keys match what the notebook records, so measurements land on
+   the same x positions: start, f1..fL, loss, bL..b1, bend, step, zero. */
+function timelinePoints(c, r) {
+  const L = TRAIN_MODELS[c.model].layers, pts = [];
+  const base = {weights: r.weights, optim: r.optim, ref: r.ref};
+  const castsBody = r.casts * (1 - TRAIN_MODELS[c.model].vocab * TRAIN_MODELS[c.model].hidden / paramCounts(TRAIN_MODELS[c.model]).matmul);
+  const push = (key, label, phase, o) => pts.push(Object.assign({key, label, phase, casts: 0, acts: 0, logits: 0, grads: 0, temp: 0}, base, o));
+  // with checkpointing only block inputs persist; the rest of a block is rebuilt during backward
+  const m = TRAIN_MODELS[c.model];
+  const tokens = c.mb * c.seq * (c.objective === "dpo" ? 2 : 1);
+  const inputs = c.ckpt ? tokens * L * 2 * m.hidden : r.acts;  // what is held across the stack
+  const oneBlock = c.ckpt ? r.acts - inputs : 0;               // the block being recomputed
+  push("start", "step begins", "fwd", {});
+  for (let i = 1; i <= L; i++) {
+    push("f" + i, `forward · block ${i}/${L}`, "fwd", {casts: castsBody * i / L, acts: inputs * i / L});
+  }
+  push("loss", "LM head + loss", "fwd", {casts: r.casts, acts: inputs, logits: r.logits});
+  push("head", "backward · LM head", "bwd", {casts: r.casts, acts: inputs + oneBlock, logits: r.logits, grads: r.gradHead});
+  for (let i = L; i >= 1; i--) {
+    const left = (i - 1) / L;
+    push("b" + i, `backward · block ${i}/${L}`, "bwd",
+         {casts: castsBody * left, acts: inputs * left + (i > 1 ? oneBlock : 0),
+          grads: r.gradHead + (r.grads - r.gradHead) * (L - i + 1) / L});
+  }
+  push("bend", "backward done", "bwd", {grads: r.grads});
+  push("step", "optimizer.step()", "opt", {grads: r.grads, temp: r.stepTemp});
+  push("zero", "zero_grad → next step", "opt", {});
+  // x positions: one unit per block, wider slots for the head, loss and optimizer so they read
+  const wide = {loss: 0.14, head: 0.14, bend: 0.06, step: 0.1, zero: 0.1};
+  let at = 0;
+  pts.forEach((p, i) => { at += i === 0 ? 0 : (wide[p.key] ? wide[p.key] * L : 1); p.pos = at; });
+  pts.forEach(p => p.pos /= at);
+  return pts;
+}
+
+let tlT = 0, tlPlaying = !matchMedia("(prefers-reduced-motion: reduce)").matches, tlLast = 0, tlGeom = null;
+function renderTimeline(c, r, run) {
+  const pts = timelinePoints(c, r);
+  const W = 760, H = 250, padL = 44, padR = 10, padT = 14, padB = 26;
+  const tot = p => TL_LAYERS.reduce((s, [k]) => s + p[k], 0);
+  let ymax = Math.max(r.vram * 1.02, ...pts.map(tot));
+  const mpts = run && run.timeline ? run.timeline : null;
+  if (mpts) ymax = Math.max(ymax, ...mpts.map(p => p[1] * 1e6 * 1.05));
+  const x = i => padL + (W - padL - padR) * pts[i].pos;
+  const y = v => padT + (H - padT - padB) * (1 - v / ymax);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Memory over one training step">`;
+  // grid
+  const stepGb = ymax / 1e9 > 40 ? 20 : ymax / 1e9 > 16 ? 8 : ymax / 1e9 > 6 ? 2 : 1;
+  for (let v = 0; v <= ymax / 1e9; v += stepGb) {
+    svg += `<line class="grid" x1="${padL}" x2="${W - padR}" y1="${y(v * 1e9)}" y2="${y(v * 1e9)}"/>`;
+    svg += `<text x="${padL - 6}" y="${y(v * 1e9) + 3}" text-anchor="end">${v} GB</text>`;
+  }
+  // phase bands
+  const phases = [["fwd", "forward"], ["bwd", "backward"], ["opt", "step"]];
+  for (const [ph, name] of phases) {
+    const idx = pts.map((p, i) => p.phase === ph ? i : -1).filter(i => i >= 0);
+    const x0 = x(idx[0]), x1 = x(idx[idx.length - 1]);
+    svg += `<text x="${(x0 + x1) / 2}" y="${H - 8}" text-anchor="middle">${name}</text>`;
+    svg += `<line class="axis" x1="${x0}" x2="${x1}" y1="${H - padB + 4}" y2="${H - padB + 4}"/>`;
+  }
+  // stacked areas
+  const cum = pts.map(() => 0);
+  for (const [k] of TL_LAYERS) {
+    if (!pts.some(p => p[k] > 0)) continue;
+    const top = pts.map((p, i) => cum[i] + p[k]);
+    let d = `M${x(0)},${y(top[0])}`;
+    for (let i = 1; i < pts.length; i++) d += `L${x(i)},${y(top[i])}`;
+    for (let i = pts.length - 1; i >= 0; i--) d += `L${x(i)},${y(cum[i])}`;
+    svg += `<path d="${d}Z" fill="var(--${k})" opacity=".92"/>`;
+    top.forEach((v, i) => cum[i] = v);
+  }
+  // card capacity (minus the CUDA context PyTorch never sees)
+  const capY = y(r.vram - r.overhead);
+  svg += `<line class="cap" x1="${padL}" x2="${W - padR}" y1="${capY}" y2="${capY}"/>`;
+  svg += `<text x="${W - padR}" y="${capY - 5}" text-anchor="end" style="fill:var(--no)">usable on the card</text>`;
+  // measured overlay
+  if (mpts) {
+    const keyIdx = Object.fromEntries(pts.map((p, i) => [p.key, i]));
+    const mm = mpts.filter(p => p[0] in keyIdx);
+    if (mm.length) {
+      svg += `<path class="mline" d="${mm.map((p, i) => (i ? "L" : "M") + x(keyIdx[p[0]]) + "," + y(p[1] * 1e6)).join("")}"/>`;
+      svg += mm.filter((p, i) => i % Math.ceil(mm.length / 40) === 0 || ["loss", "step", "bend"].includes(p[0]))
+        .map(p => `<circle class="mdot" cx="${x(keyIdx[p[0]])}" cy="${y(p[1] * 1e6)}" r="2.6"/>`).join("");
+      svg += `<text x="${padL + 6}" y="${padT + 10}" style="fill:var(--meas);font-weight:600">— measured on ${esc(measured.gpu)}</text>`;
+    }
+  }
+  svg += `<line class="cursor" id="tl-cursor" x1="0" x2="0" y1="${padT}" y2="${H - padB}"/>`;
+  svg += `<rect id="tl-hit" x="${padL}" y="${padT}" width="${W - padL - padR}" height="${H - padT - padB}" fill="transparent"/>`;
+  svg += `</svg>`;
+  $("timeline").innerHTML = svg;
+  tlGeom = {pts, x, W, padL, padR, mpts};
+  const peakIdx = pts.reduce((bi, p, i) => tot(p) > tot(pts[bi]) ? i : bi, 0);
+  $("tl-aside").textContent = `peak at ${pts[peakIdx].label} · ${gb(tot(pts[peakIdx]))} GB`;
+  const hit = $("tl-hit");
+  hit.addEventListener("mousemove", e => {
+    const b = hit.getBoundingClientRect();
+    tlT = Math.max(0, Math.min(1, (e.clientX - b.left) / b.width));
+    tlPlaying = false; syncPlay(); drawCursor();
+  });
+  drawCursor();
+}
+function drawCursor() {
+  if (!tlGeom) return;
+  const {pts, x, mpts} = tlGeom;
+  const i = pts.reduce((bi, p, j) => Math.abs(p.pos - tlT) < Math.abs(pts[bi].pos - tlT) ? j : bi, 0);
+  const cur = $("tl-cursor");
+  if (cur) { cur.setAttribute("x1", x(i)); cur.setAttribute("x2", x(i)); }
+  $("tl-scrub").value = Math.round(tlT * 1000);
+  const p = pts[i];
+  const tot = TL_LAYERS.reduce((s, [k]) => s + p[k], 0);
+  const parts = TL_LAYERS.filter(([k]) => p[k] > 1e7).map(([k, label]) =>
+    `<span style="color:var(--${k})">■</span> ${label} ${gb(p[k])}`).join(" · ");
+  const m = mpts && mpts.find(q => q[0] === p.key);
+  $("tl-read").innerHTML = `<b>${p.label}</b> — predicted <b>${gb(tot)} GB</b>` +
+    (m ? ` · measured <b>${gb(m[1] * 1e6)} GB</b>` : "") + `<br>${parts}`;
+}
+function syncPlay() { $("tl-play").textContent = tlPlaying ? "❚❚ pause" : "▶ play"; }
+$("tl-play").addEventListener("click", () => { tlPlaying = !tlPlaying; syncPlay(); });
+$("tl-scrub").addEventListener("input", e => { tlT = e.target.value / 1000; tlPlaying = false; syncPlay(); drawCursor(); });
+function tick(ts) {
+  if (tlPlaying && tlLast) { tlT = (tlT + (ts - tlLast) / 7000) % 1; drawCursor(); }
+  tlLast = ts; requestAnimationFrame(tick);
+}
+
+/* ---------- heatmaps ---------- */
+function utilColor(u) {   // 0..1 → accent ramp; >1 → OOM red
+  if (u > 1) return css("--no");
+  const stops = [[0, [10, 111, 120]], [0.6, [23, 105, 74]], [0.85, [148, 92, 5]], [1, [190, 80, 40]]];
+  let a = stops[0], b = stops[stops.length - 1];
+  for (let i = 0; i < stops.length - 1; i++) if (u >= stops[i][0] && u <= stops[i + 1][0]) { a = stops[i]; b = stops[i + 1]; break; }
+  const t = (u - a[0]) / ((b[0] - a[0]) || 1);
+  const c = a[1].map((v, j) => Math.round(v + (b[1][j] - v) * t));
+  return `rgb(${c.join(",")})`;
+}
+function heatGrid(el, rows, cols, rowLabels, colLabels, cellCfg, isCur, onPick, extra) {
+  const cw = 64, ch = 34, padL = 104, padT = 22;
+  const W = padL + cols.length * cw, H = padT + rows.length * ch + 4;
+  let svg = `<svg viewBox="0 0 ${W} ${H}">`;
+  cols.forEach((cv, j) => svg += `<text x="${padL + j * cw + cw / 2}" y="14" text-anchor="middle">${colLabels(cv)}</text>`);
+  const cells = [];
+  rows.forEach((rv, i) => {
+    svg += `<text x="${padL - 8}" y="${padT + i * ch + ch / 2 + 4}" text-anchor="end">${rowLabels(rv)}</text>`;
+    cols.forEach((cv, j) => {
+      const c = cellCfg(rv, cv), r = trainFit(c), u = r.total / (r.vram * FRAG_HEADROOM);
+      cells.push({c, r, i, j});
+      const fill = utilColor(u);
+      svg += `<rect class="cell" data-k="${cells.length - 1}" x="${padL + j * cw}" y="${padT + i * ch}" width="${cw}" height="${ch}" rx="3" fill="${fill}" tabindex="0"/>`;
+      svg += `<text class="v" x="${padL + j * cw + cw / 2}" y="${padT + i * ch + ch / 2 + 4}" text-anchor="middle">${u > 1 ? "OOM" : fmt(u * 100, 0) + "%"}</text>`;
+      if (extra) svg += extra(c, padL + j * cw, padT + i * ch, cw, ch);
+      if (isCur(rv, cv)) svg += `<rect class="cur" x="${padL + j * cw + 1}" y="${padT + i * ch + 1}" width="${cw - 2}" height="${ch - 2}" rx="3"/>`;
+    });
+  });
+  svg += `</svg>`;
+  el.innerHTML = svg;
+  el.querySelectorAll("rect.cell").forEach(rect => {
+    const cell = cells[+rect.dataset.k];
+    const html = () => `<b>${esc(cell.c.model)}</b> · ${METHOD_NAME[cell.c.method]} · ${cell.c.mb}×${cell.c.seq}<br>
+      ${gb(cell.r.total)} GB of ${TRAIN_GPUS[cell.c.gpu].vram} GB · peak in ${cell.r.peakPhase}<br>${fmt(cell.r.tokPerSec, 0)} tok/s`;
+    rect.addEventListener("mousemove", e => showTip(e, html()));
+    rect.addEventListener("mouseleave", hideTip);
+    rect.addEventListener("click", () => { hideTip(); onPick(cell.c); });
+    rect.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(cell.c); } });
+  });
+}
+function measuredDot(c, x, y, w) {
+  if (!measured) return "";
+  const hit = measured.runs.find(r => sameCfg(cfgOf(r), c));
+  if (!hit) return "";
+  return `<circle cx="${x + w - 8}" cy="${y + 8}" r="4" fill="${hit.oom ? css("--no") : "#fff"}" stroke="#12181b" stroke-width="1.5"><title>measured</title></circle>`;
+}
+
+/* ---------- alternatives ---------- */
+function alternatives(s) {
+  const out = [];
+  const add = (label, patch) => out.push({label, patch});
+  if (!s.ckpt) add("Turn on gradient checkpointing", {ckpt: 1});
+  if (s.n > 1 && s.shard !== "zero3") add("Shard everything with ZeRO-3 / FSDP", {shard: "zero3"});
+  if (s.n > 1 && s.shard === "ddp") add("Shard gradients + optimizer with ZeRO-2", {shard: "zero2"});
+  if (s.optim === "adamw") add("Switch to 8-bit Adam", {optim: "adamw8bit"});
+  if (s.mb > 1) add(`Micro-batch ${s.mb / 2}, accumulate 2 steps`, {mb: s.mb / 2});
+  if (s.mb > 2) add(`Micro-batch 1, accumulate ${s.mb} steps`, {mb: 1});
+  if (s.method === "full") add("LoRA instead of full fine-tuning", {method: "lora"});
+  if (s.method !== "qlora") add("QLoRA (4-bit frozen base)", {method: "qlora"});
+  if (s.seq > 512) add(`Shorter sequences: ${s.seq / 2}`, {seq: s.seq / 2});
+  if (s.n < 8) add(`${s.n * 2} GPUs`, {n: s.n * 2, shard: s.n === 1 ? "zero3" : s.shard});
+  return out;
+}
+
+/* ---------- main render ---------- */
+function render() {
+  $("model").value = state.model;
+  $("gpu").value = state.gpu;
+  $("seq").value = SEQS.indexOf(state.seq);
+  $("tokens").value = TOKENS.indexOf(state.tokens);
+  $("seq-val").textContent = state.seq.toLocaleString() + " tok";
+  $("tokens-val").textContent = big(state.tokens);
+  if (state.n === 1) state.shard = "ddp";
+  document.querySelectorAll(".seg").forEach(seg => {
+    const key = seg.dataset.key;
+    seg.querySelectorAll("button").forEach(b =>
+      b.setAttribute("aria-pressed", String(String(state[key]) === b.dataset.val)));
+  });
+  document.querySelectorAll('[data-key="shard"] button').forEach(b => { b.disabled = state.n === 1 && b.dataset.val !== "ddp"; });
+  $("rank-q").hidden = state.method === "full";
+
+  const r = trainFit(cfgForFit(state));
+  const m = TRAIN_MODELS[state.model];
+  const g = TRAIN_GPUS[state.gpu];
+  const run = matchRun();
+  const gpuDesc = `${state.n > 1 ? state.n + "× " : ""}${state.gpu}`;
+
+  // headline
+  const parts = [["weights", r.weights], ["optimizer state", r.optim], ["reference model", r.ref],
+                 ["fp16 weight copies", r.peakPhase === "forward" ? r.casts : 0],
+                 ["activations", r.peakPhase === "forward" ? r.acts : 0], ["logits", r.peakPhase === "forward" ? r.logits : 0],
+                 ["gradients", r.peakPhase === "forward" ? r.gradHead : r.grads]];
+  const [bigName, bigVal] = parts.reduce((a, b) => b[1] > a[1] ? b : a);
+  let headline, because;
+  const pct = r.trainable / r.totalParams * 100;
+  if (r.verdict === "yes") {
+    headline = `Yes — ${gb(r.total)} of ${g.vram} GB per GPU.`;
+    because = `${METHOD_NAME[state.method]} ${state.objective.toUpperCase()} trains <b>${big(r.trainable)}</b> of
+      ${big(r.totalParams)} parameters (${fmt(pct, pct < 1 ? 2 : 0)}%). Memory peaks during the
+      <b>${r.peakPhase}</b>${r.peakPhase === "optimizer" ? " step" : " pass"}, where the largest slice is <b>${bigName}</b> (${gb(bigVal)} GB).`;
+  } else if (r.verdict === "tight") {
+    headline = `On the edge — ${gb(r.total)} GB of ${g.vram}.`;
+    because = `It adds up, but leaves under 5% for the allocator to fragment into; one long batch will
+      OOM. The peak is in the <b>${r.peakPhase}</b>, dominated by <b>${bigName}</b> (${gb(bigVal)} GB).`;
+  } else {
+    headline = `No — needs ${gb(r.total)} GB per GPU; a ${state.gpu} has ${g.vram}.`;
+    because = `About <b>${gb(r.total - r.vram * FRAG_HEADROOM)} GB</b> over, at the <b>${r.peakPhase}</b>
+      ${r.peakPhase === "optimizer" ? "step" : "pass"}. The largest slice there is <b>${bigName}</b> (${gb(bigVal)} GB).`;
+  }
+  if (run) because += run.oom
+    ? ` <b style="color:var(--no)">Measured: out of memory</b> on ${esc(measured.gpu)}.`
+    : ` <b>Measured peak: ${gb(run.meas.peak * 1e6 + r.overhead)} GB</b> on ${esc(measured.gpu)} (incl. context).`;
+  $("headline").className = "headline " + r.verdict;
+  $("headline").textContent = headline;
+  $("because").innerHTML = because;
+
+  // bar: composition at the peak moment
+  const atPeak = r.peakPhase === "forward"
+    ? [["weights", r.weights, "weights"], ["optim", r.optim, "optimizer"], ["ref", r.ref, "DPO reference"],
+       ["casts", r.casts, "fp16 weight copies"], ["acts", r.acts, "activations"], ["logits", r.logits, "logits"],
+       ["grads", r.gradHead, "LM-head grad"]]
+    : [["weights", r.weights, "weights"], ["optim", r.optim, "optimizer"], ["ref", r.ref, "DPO reference"],
+       ["grads", r.grads, "gradients"], ["temp", r.peakPhase === "optimizer" ? r.stepTemp : 0, "Adam temporaries"]];
+  atPeak.push(["overhead", r.overhead, "CUDA context"]);
+  const scale = Math.max(r.total, r.vram, run && !run.oom ? run.meas.peak * 1e6 + r.overhead : 0) * 1.01;
+  $("bar-label").textContent = `per GPU at the ${r.peakPhase} peak · ${gpuDesc}`;
+  $("bar-total").textContent = `${gb(r.total)} / ${g.vram} GB`;
+  let bar = atPeak.map(([c, b, label]) =>
+    `<div class="s" style="background:var(--${c});width:${b / scale * 100}%" title="${label}: ${gb(b)} GB"></div>`).join("");
+  bar += `<div class="limit" style="left:${r.vram / scale * 100}%" title="card capacity"></div>`;
+  if (run && !run.oom) {
+    const mv = run.meas.peak * 1e6 + r.overhead;
+    bar += `<div class="mmark" style="left:${mv / scale * 100}%"><span>measured ${gb(mv)}</span></div>`;
+  }
+  $("bar").innerHTML = bar;
+  $("key").innerHTML = atPeak.filter(([, b]) => b / 1e9 >= 0.01).map(([c, b, label]) =>
+    `<span><i style="background:var(--${c})"></i>${label} <span class="n">${gb(b)}</span></span>`).join("");
+
+  const mfuM = measuredMfu();
+  $("stats").innerHTML = [
+    ["Throughput", `${fmt(r.tokPerSec, 0)}`, `tok/s · ${mfuM ? "measured" : "assumed"} ${fmt((mfuM || g.mfu) * 100, 0)}% MFU`],
+    [`${big(state.tokens)} tokens`, dur(r.hours), state.gpu === "T4" ? "Kaggle quota: 30 h/week" : `${fmt(r.tokPerSec * 3.6e-3, 1)}M tok/hour`],
+    ["Trainable", big(r.trainable), `${fmt(pct, pct < 1 ? 2 : 0)}% of ${big(r.totalParams)}`],
+    ["Per step", `${r.globalBatch}×${state.seq}`, "seqs × tokens, before accumulation"],
+  ].map(([k, x, s]) => `<div class="stat"><div class="k">${k}</div><div class="x">${x}</div><div class="s">${s}</div></div>`).join("");
+
+  renderTimeline(state, r, run && !run.oom ? run : null);
+
+  // heatmaps
+  heatGrid($("heat"), SEQS, MBS, s => s.toLocaleString() + " tok", b => "batch " + b,
+    (s, b) => cfgForFit(Object.assign({}, state, {seq: s, mb: b})),
+    (s, b) => s === state.seq && b === state.mb, c => set({seq: c.seq, mb: c.mb}), measuredDot);
+  const methods = ["full", "lora", "qlora"];
+  heatGrid($("matrix"), Object.keys(TRAIN_MODELS), methods, n => n, mt => ({full: "Full", lora: "LoRA", qlora: "QLoRA"})[mt],
+    (mdl, mt) => cfgForFit(Object.assign({}, state, {model: mdl, method: mt})),
+    (mdl, mt) => mdl === state.model && mt === state.method, c => set({model: c.model, method: c.method}), measuredDot);
+  $("ramp").style.background = `linear-gradient(90deg, ${[0, .3, .6, .85, 1].map(utilColor).join(",")})`;
+
+  // fixes
+  let shown;
+  if (r.verdict === "yes") {
+    $("fixes-title").innerHTML = `Room to spare — ways to spend it <span class="aside">click to apply</span>`;
+    const grow = [];
+    if (state.mb < 16) grow.push({label: `Micro-batch ${state.mb * 2} (fewer, larger steps)`, patch: {mb: state.mb * 2}});
+    if (state.seq < 8192) grow.push({label: `Longer sequences: ${state.seq * 2}`, patch: {seq: state.seq * 2}});
+    if (state.ckpt) grow.push({label: "Checkpointing off (~25% faster)", patch: {ckpt: 0}});
+    if (state.method === "qlora") grow.push({label: "LoRA on a 16-bit base (faster, no quantization error)", patch: {method: "lora"}});
+    if (state.method === "lora") grow.push({label: "Full fine-tuning", patch: {method: "full"}});
+    const bigger = Object.keys(TRAIN_MODELS)[Object.keys(TRAIN_MODELS).indexOf(state.model) + 1];
+    if (bigger) grow.push({label: `A bigger model: ${bigger}`, patch: {model: bigger}});
+    shown = grow;
+  } else {
+    $("fixes-title").innerHTML = `What would make it fit — one change at a time <span class="aside">click to apply</span>`;
+    shown = alternatives(state);
+  }
+  shown.forEach(a => a.r = trainFit(cfgForFit(Object.assign({}, state, a.patch))));
+  shown = shown.filter(a => a.r.verdict === "yes").sort((a, b) => a.r.hours - b.r.hours);
+  $("fixes").innerHTML = shown.length
+    ? "<ul>" + shown.slice(0, 6).map((a, i) =>
+        `<li><button type="button" data-i="${i}"><span>${a.label}</span>
+          <span class="d"><span class="mini"><i style="width:${Math.min(100, a.r.total / a.r.vram * 100)}%"></i></span>
+          ${gb(a.r.total)} GB · ${dur(a.r.hours)}</span></button></li>`).join("") + "</ul>"
+    : `<p class="none">${r.verdict === "yes" ? "Nothing bigger fits — this is about as far as this card goes."
+        : "No single change is enough. Combine several (try the heatmap), or use a bigger card or a smaller model."}</p>`;
+  $("fixes").querySelectorAll("button").forEach(b => b.addEventListener("click", () => set(shown[+b.dataset.i].patch)));
+
+  renderMeasured(run);
+  renderNotes(r, m);
+}
+
+/* ---------- measured panel ---------- */
+function renderMeasured(cur) {
+  if (!measured) {
+    $("m-aside").textContent = "nothing loaded yet";
+    $("m-body").innerHTML = `<div class="cta">
+      <p>Every number above is a prediction. The companion notebook runs real training steps
+      for about 20 configurations on the free Colab T4. It records peak memory and a
+      memory trace across each step, and it catches the OOMs. Then it hands you a link that opens
+      this page with the measurements drawn over the prediction.</p>
+      <a class="btn" href="${COLAB}" target="_blank" rel="noopener">▶ Run it on Colab</a></div>`;
+    return;
+  }
+  const rows = measured.runs.map(run => {
+    const c = cfgOf(run), p = trainFit(c);
+    const predAlloc = p.allocated, measAlloc = run.oom ? null : run.meas.peak * 1e6;
+    return {run, c, p, predAlloc, measAlloc, err: measAlloc ? (predAlloc - measAlloc) / measAlloc : null};
+  });
+  const ok = rows.filter(x => x.err !== null);
+  const absErr = ok.map(x => Math.abs(x.err)).sort((a, b) => a - b);
+  const med = absErr.length ? absErr[Math.floor(absErr.length / 2)] : 0;
+  const ooms = rows.filter(x => x.run.oom);
+  const agree = rows.filter(x => (x.run.oom) === (x.p.total > x.p.vram)).length;
+  const mfu = measuredMfu();
+  $("m-aside").textContent = `${measured.gpu} · ${measured.when || ""}`;
+
+  // parity scatter
+  const W = 420, H = 300, pad = 40;
+  const vmax = Math.max(...rows.map(x => Math.max(x.predAlloc, x.measAlloc || 0))) * 1.08;
+  const sx = v => pad + (W - pad - 10) * v / vmax, sy = v => H - pad + 8 - (H - pad - 10) * v / vmax;
+  let sc = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Predicted versus measured peak memory">`;
+  const tickStep = vmax / 1e9 > 30 ? 10 : vmax / 1e9 > 12 ? 4 : 2;
+  for (let v = 0; v <= vmax / 1e9; v += tickStep) {
+    sc += `<line class="grid" x1="${sx(v * 1e9)}" x2="${sx(v * 1e9)}" y1="${sy(0)}" y2="${sy(vmax)}"/>`;
+    sc += `<line class="grid" x1="${sx(0)}" x2="${sx(vmax)}" y1="${sy(v * 1e9)}" y2="${sy(v * 1e9)}"/>`;
+    sc += `<text x="${sx(v * 1e9)}" y="${H - pad + 22}" text-anchor="middle">${v}</text>`;
+    sc += `<text x="${pad - 6}" y="${sy(v * 1e9) + 3}" text-anchor="end">${v}</text>`;
+  }
+  // ±10% band and the diagonal
+  sc += `<path d="M${sx(0)},${sy(0)} L${sx(vmax)},${sy(vmax * 1.1)} L${sx(vmax)},${sy(vmax * 0.9)} Z" fill="var(--accent)" opacity=".10"/>`;
+  sc += `<line x1="${sx(0)}" y1="${sy(0)}" x2="${sx(vmax)}" y2="${sy(vmax)}" stroke="var(--accent)" stroke-dasharray="4 4"/>`;
+  sc += `<text x="${W / 2}" y="${H - 4}" text-anchor="middle">measured peak allocated (GB)</text>`;
+  sc += `<text x="12" y="${H / 2}" text-anchor="middle" transform="rotate(-90 12 ${H / 2})">predicted (GB)</text>`;
+  const usable = (measured.vram_gb || 16) * 1e9 - CUDA_CONTEXT_GB * 1e9;
+  if (usable < vmax) sc += `<line class="cap" x1="${sx(usable)}" x2="${sx(usable)}" y1="${sy(0)}" y2="${sy(vmax)}"/>`;
+  const col = {full: "var(--grads)", lora: "var(--acts)", qlora: "var(--weights)"};
+  rows.forEach((x, i) => {
+    const on = cur && x.run === cur;
+    if (x.measAlloc) {
+      sc += `<circle data-i="${i}" cx="${sx(x.measAlloc)}" cy="${sy(x.predAlloc)}" r="${on ? 8 : 5.5}" fill="${col[x.c.method]}" stroke="${on ? "var(--ink)" : "var(--panel)"}" stroke-width="${on ? 2.5 : 1.5}" style="cursor:pointer" tabindex="0"/>`;
+    } else {   // OOM: plotted on the right edge at its predicted value
+      sc += `<text data-i="${i}" x="${sx(vmax) - 2}" y="${sy(x.predAlloc) + 4}" text-anchor="end" style="fill:var(--no);font-weight:700;cursor:pointer;font-size:13px">✕</text>`;
+    }
+  });
+  sc += `</svg>`;
+
+  const table = `<div class="scroll"><table class="mtable"><thead><tr><th>run</th><th>predicted</th><th>measured</th><th>error</th><th>tok/s</th></tr></thead><tbody>` +
+    rows.map((x, i) => {
+      const e = x.err, cls = e === null ? "" : Math.abs(e) < 0.1 ? "err-ok" : Math.abs(e) < 0.25 ? "err-mid" : "err-bad";
+      return `<tr data-i="${i}" class="${cur && x.run === cur ? "on" : ""}"><td>${esc(x.c.model.replace("Qwen2.5-", "Q-"))} ${x.c.method}${x.c.objective === "dpo" ? "·dpo" : ""} ${x.c.mb}×${x.c.seq}${x.c.ckpt ? " ckpt" : ""}${x.c.optim === "adamw8bit" ? " 8bit" : ""}</td>
+        <td>${gb(x.predAlloc)}</td><td>${x.measAlloc ? gb(x.measAlloc) : '<span class="err-bad">OOM</span>'}</td>
+        <td class="${cls}">${e === null ? (x.p.total > x.p.vram ? "✓ predicted" : "✗ missed") : (e > 0 ? "+" : "") + fmt(e * 100, 0) + "%"}</td>
+        <td>${x.run.meas && x.run.meas.tok_s ? fmt(x.run.meas.tok_s, 0) : "–"}</td></tr>`;
+    }).join("") + `</tbody></table></div>`;
+
+  $("m-body").innerHTML = `<div class="chips">
+      <span class="chip"><b>${rows.length}</b> runs</span>
+      <span class="chip">median peak error <b>${fmt(med * 100, 1)}%</b></span>
+      <span class="chip">OOM calls right <b>${agree}/${rows.length}</b> (${ooms.length} real OOMs)</span>
+      ${mfu ? `<span class="chip">measured MFU <b>${fmt(mfu * 100, 0)}%</b> — now used for throughput</span>` : ""}
+      <span class="chip">torch <b>${esc(measured.torch || "?")}</b></span>
+    </div>
+    <div class="two"><div>${sc}</div><div>${table}</div></div>
+    <p class="because" style="margin-top:12px;font-size:14px">Click a point or row to load that configuration;
+      the step timeline above then shows the <b>measured trace</b> on top of the prediction.
+      ✕ marks a run that ran out of memory. <a href="${COLAB}" target="_blank" rel="noopener">Run your own →</a>
+      · <button class="btn ghost" id="m-clear" style="padding:3px 9px;font-size:11px">clear</button></p>`;
+  const pick = i => { const x = rows[i]; set(Object.fromEntries(Object.entries(x.c).filter(([k]) => k in DEFAULTS))); };
+  $("m-body").querySelectorAll("[data-i]").forEach(el => {
+    const i = +el.dataset.i, x = rows[i];
+    el.addEventListener("click", () => { hideTip(); pick(i); });
+    if (el.tagName !== "TR") {
+      el.addEventListener("mousemove", e => showTip(e, `<b>${esc(x.c.model)}</b> ${x.c.method} ${x.c.objective} ${x.c.mb}×${x.c.seq}${x.c.ckpt ? " ckpt" : ""}<br>
+        predicted ${gb(x.predAlloc)} GB · ${x.measAlloc ? "measured " + gb(x.measAlloc) + " GB" : "OOM"}`));
+      el.addEventListener("mouseleave", hideTip);
+    }
+  });
+  $("m-clear").addEventListener("click", () => {
+    measured = null; runParam = null;
+    try { localStorage.removeItem("will-it-train:measured"); } catch (e) { /* ignore */ }
+    writeHash(); render();
+  });
+}
+
+/* ---------- prose ---------- */
+function renderNotes(r, m) {
+  const notes = [];
+  notes.push(`Every trainable parameter costs <b>${state.optim === "adamw" ? 16 : 10} bytes</b> at rest:
+    an fp32 weight, an fp32 gradient, and ${state.optim === "adamw" ? "two fp32 Adam moments" : "two 8-bit Adam moments"}.
+    ${state.method === "full" ? `For full fine-tuning that is all ${big(r.totalParams)} parameters. On top of
+      that, autocast keeps an fp16 copy of every matmul weight (<b>${gb(r.casts)} GB</b>) alive until backward is done.`
+      : `${METHOD_NAME[state.method]} rank ${state.rank} on all seven projections trains ${big(r.trainable)}, so the
+         frozen base dominates. ${state.method === "qlora" ? "The transformer blocks are 4-bit, but the embeddings stay 16-bit."
+         : "The base costs 2 bytes per parameter and needs no gradient."}`}`);
+  notes.push(`Each token in flight saves <b>${fmt(r.perTokLayer / 1024, 0)} KB</b> per block for backward,
+    across ${m.layers} blocks${state.ckpt ? `. Checkpointing keeps only each block's input
+    (${fmt(2 * m.hidden / 1024, 1)} KB) and rebuilds the rest one block at a time` : ""}.
+    The logits cost <b>${fmt(m.vocab * LOGIT_BYTES / 1e6, 1)} MB per token</b>
+    (${m.vocab.toLocaleString()} vocab × ${LOGIT_BYTES} bytes) whatever else you do.${r.logits > 0.25 * r.fwdPeak
+      ? ` Here that is <b>${fmt(r.logits / r.fwdPeak * 100, 0)}% of the forward peak</b>. A fused or chunked
+         cross-entropy kernel (e.g. Liger) never materializes it.` : ""}`);
+  notes.push(`The three candidate peaks are <b>forward ${gb(r.fwdPeak)}</b>, <b>backward ${gb(r.bwdPeak)}</b>,
+    and <b>optimizer ${gb(r.stepPeak)} GB</b>, plus ${CUDA_CONTEXT_GB} GB of CUDA context PyTorch never sees.
+    Activations and gradients mostly never coexist: one is freed as the other arrives.`);
+  if (state.objective === "dpo") notes.push(state.method === "full"
+    ? `DPO needs a frozen <b>reference model</b>. With full fine-tuning that is a second copy of the weights.
+       Every step also runs chosen <em>and</em> rejected, which doubles the tokens in flight.`
+    : `DPO with adapters gets its <b>reference model for free</b>: switch the adapter off and the base model
+       is the reference. Chosen and rejected still double the tokens in flight.`);
+  if (r.noBf16) notes.push(`The ${state.gpu} has no bf16, so train in <b>fp16 with loss scaling</b>. Memory is the same.`);
+  $("note").innerHTML = notes.map(t => `<p>${t}</p>`).join("");
+}
+
+/* ---------- file drop ---------- */
+const drop = $("drop");
+async function loadFile(f) {
+  try { acceptPayload(JSON.parse(await f.text())); runParam = null; writeHash(); render(); location.hash.includes("measured") || document.getElementById("measured").scrollIntoView({behavior: "smooth"}); }
+  catch (e) { drop.textContent = "Could not read that file: " + e.message; }
+}
+drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); });
+$("file").addEventListener("change", e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+
+/* ---------- boot ---------- */
+(async function boot() {
+  const encoded = readHash();
+  if (encoded) {
+    try {
+      acceptPayload(await decodeRun(encoded));
+      runParam = encoded;
+      // Opening a fresh result link: jump to its first successful run so the overlay shows.
+      if (!location.hash.includes("model=")) {
+        const first = measured.runs.find(r => !r.oom) || measured.runs[0];
+        Object.assign(state, Object.fromEntries(Object.entries(cfgOf(first)).filter(([k]) => k in DEFAULTS)));
+      }
+    } catch (e) { console.warn("could not decode run", e); }
+  } else {
+    try { const s = localStorage.getItem("will-it-train:measured"); if (s) acceptPayload(JSON.parse(s)); } catch (e) { /* ignore */ }
+  }
+  writeHash();
+  render();
+  syncPlay();
+  requestAnimationFrame(tick);
+  if (encoded && measured) $("measured").scrollIntoView({block: "start"});
+})();
+addEventListener("hashchange", () => { readHash(); render(); });
+</script>
+
+</body>
+</html>
