@@ -16,12 +16,16 @@ Everything is sized for **Kaggle's free 2×T4** or **Colab's free T4**, with sma
   — the 30-second version. Model + GPU + conversation length → whether it fits and how many people
   can talk to it at once, with the memory split the way an engine's startup log splits it.
 - [**Will it train?**](https://sugeerth.github.io/gpu-training-notebooks/demo/will-it-train.html)
-  — the training side. Model + GPU + full/LoRA/QLoRA, SFT or DPO → every byte of a training step,
-  **animated phase by phase** (forward, backward, optimizer). Also: a fit heatmap over sequence length ×
-  batch, a model × method matrix, and the one-click changes that would make it fit. Run
-  [Will_It_Train_Measured](Will_It_Train_Measured.ipynb) on Colab and it **projects real measurements back
-  onto the page**: the measured memory trace over the predicted one, a predicted-vs-measured scatter, and the
-  real MFU of your GPU.
+  — the training side, for **29 current open models** (Qwen3.5/3.6/3.8, Qwen4, Gemma 4, gpt-oss,
+  Ministral 3, GLM-4.7, Llama 3), each counted tensor by tensor from its safetensors headers. Pick
+  Full/LoRA/DoRA/QLoRA/GaLore, SFT/DPO/SimPO/KTO/GRPO, an optimizer, a precision and the kernels you'd
+  use, on a GPU or a one-click platform (Colab, Kaggle 2×T4, a 4090, an 8×H100 node). You get every byte
+  of a training step **animated phase by phase**, a **perf-gains ladder** from a naive PyTorch loop to a
+  fully tuned one (memory and throughput at each step), the biggest model each setup can train, a
+  sequence × batch heatmap and a model × method matrix. Run
+  [Will_It_Train_Measured](Will_It_Train_Measured.ipynb) on **Colab or Kaggle** and it **projects real
+  measurements back onto the page**: the measured ladder, the measured memory trace over the predicted one,
+  a predicted-vs-measured scatter, and the real utilization of your GPU.
 - [**The Serving Console**](https://sugeerth.github.io/gpu-training-notebooks/demo/serving-console.html)
   — the full model. KV pool, tensor-parallel width, decode throughput, TTFT and cost per million
   tokens, with **every step of the arithmetic shown**, plus a roofline chart and triage for pasted
@@ -47,7 +51,7 @@ to agree, catalogs included.
 | Notebook | What you learn | Runs on |
 |---|---|---|
 | [LoRA_QLoRA_FineTuning](LoRA_QLoRA_FineTuning.ipynb) | LoRA vs QLoRA vs full fine-tuning, side by side | Kaggle 2×T4 |
-| [**Will_It_Train_Measured**](Will_It_Train_Measured.ipynb) | Measure every byte of a training step on a real GPU — then **see it overlaid on the [Will it train?](https://sugeerth.github.io/gpu-training-notebooks/demo/will-it-train.html) page** | Colab T4 |
+| [**Will_It_Train_Measured**](Will_It_Train_Measured.ipynb) | Measure the perf ladder (naive → SDPA → fused CE → checkpointing → 8-bit Adam → packing → compile) and ~25 runs across current models on a real GPU, then **see them overlaid on the [Will it train?](https://sugeerth.github.io/gpu-training-notebooks/demo/will-it-train.html) page** | Colab T4 · Kaggle 2×T4 |
 | [Modern_Full_FineTuning_PostTraining](Modern_Full_FineTuning_PostTraining.ipynb) | Full-weight fine-tuning with the modern post-training stack | Kaggle 2×T4 |
 | [Distributed_Training_DeepSpeed](Distributed_Training_DeepSpeed.ipynb) | DPO + LoRA accelerated by DeepSpeed and Ray | Kaggle 2×T4 |
 | [Free_Distributed_SFT_DPO](Free_Distributed_SFT_DPO.ipynb) | The SFT → DPO pipeline entirely on free GPUs | Kaggle 2×T4 |
