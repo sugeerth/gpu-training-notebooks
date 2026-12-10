@@ -44,6 +44,7 @@ const NF4_BYTES       = 0.5 + 0.127 / 8;   // 4-bit weights + double-quantized a
 const LOGIT_BYTES     = 2 + 4 + 4;         // fp16/bf16 logits, fp32 copy for the loss, its log-softmax
 const LIGER_BYTES_PER_HIDDEN = 8;          // fused linear-CE: chunks sized so logits ≈ hidden-sized
 const PAD_FRACTION    = 0.35;              // ASSUMED share of padding tokens without packing
+const PCIE_GBPS       = 12;                  // ASSUMED host<->GPU copy rate for offload round-trips
 const SHARD_SCALING   = {ddp: 0.92, zero2: 0.88, zero3: 0.75};   // ASSUMED multi-GPU efficiency
 
 /* Fine-tuning methods. trainsAll: every text parameter gets gradients. */
@@ -54,13 +55,25 @@ const TRAIN_METHODS = {
   qlora:  {label: "QLoRA",  trainsAll: false, mfu: 0.6, passes: 2},   // ASSUMED: dequant every pass
   galore: {label: "GaLore", trainsAll: true,  mfu: 0.85, passes: 3},  // ASSUMED: periodic SVD
 };
-/* Objectives. seqMult: sequences per example in flight; ref: needs a frozen reference policy. */
+/* Objectives. seqMult: sequences per example in flight; ref: needs a frozen reference policy;
+   gen: samples its own completions first (online RL); critic: trains a value model too;
+   rm: scores rollouts with a frozen reward model; genMult: rollouts sampled per rollout kept. */
 const TRAIN_OBJECTIVES = {
-  sft:   {label: "SFT",   seqMult: 1, ref: false, gen: false},
-  dpo:   {label: "DPO",   seqMult: 2, ref: true,  gen: false},
-  simpo: {label: "SimPO", seqMult: 2, ref: false, gen: false},   // also ORPO: reference-free
-  kto:   {label: "KTO",   seqMult: 1, ref: true,  gen: false},
-  grpo:  {label: "GRPO",  seqMult: 1, ref: true,  gen: true},
+  sft:   {label: "SFT",   seqMult: 1, ref: false, gen: false, critic: false, rm: false, genMult: 1},
+  dpo:   {label: "DPO",   seqMult: 2, ref: true,  gen: false, critic: false, rm: false, genMult: 1},
+  simpo: {label: "SimPO", seqMult: 2, ref: false, gen: false, critic: false, rm: false, genMult: 1},   // also ORPO
+  kto:   {label: "KTO",   seqMult: 1, ref: true,  gen: false, critic: false, rm: false, genMult: 1},
+  grpo:  {label: "GRPO",  seqMult: 1, ref: true,  gen: true,  critic: false, rm: false, genMult: 1},   // also GSPO
+  dapo:  {label: "DAPO",  seqMult: 1, ref: false, gen: true,  critic: false, rm: false, genMult: 1.5}, // ASSUMED: dynamic sampling drops ~1/3 of groups
+  rloo:  {label: "RLOO",  seqMult: 1, ref: true,  gen: true,  critic: false, rm: false, genMult: 1},
+  ppo:   {label: "PPO",   seqMult: 1, ref: true,  gen: true,  critic: true,  rm: true,  genMult: 1},
+};
+/* How online-RL objectives sample. bwEff: ASSUMED share of HBM bandwidth decode reaches;
+   layerMs: ASSUMED fixed cost per layer per decode step (kernel launches; CUDA graphs remove most);
+   copy: a colocated inference engine keeps its own 16-bit weights (no sleep mode). */
+const TRAIN_ROLLOUT = {
+  hf:   {label: "HF generate",       bwEff: 0.5, layerMs: 0.4,  copy: false},
+  vllm: {label: "vLLM (colocated)",  bwEff: 0.8, layerMs: 0.02, copy: true},
 };
 /* Optimizer state bytes per trainable parameter (fp32 states) and step temporaries. */
 const TRAIN_OPTIMIZERS = {
@@ -133,6 +146,7 @@ function trainFit(c) {
   if (obj.ref && c.method !== "lora" && c.method !== "qlora" && c.method !== "dora") {
     ref = 2 * text;                                   // a frozen copy; adapters get theirs free
   }
+  const rm = obj.rm ? 2 * text : 0;                   // PPO's frozen reward model (same size, ASSUMED)
   let stepTemp = opt.temp * (c.method === "galore" ? (text - m.dense_linear - m.expert_linear) : trainable);
   if (c.optOffload && meth.trainsAll) {
     optim = 0; stepTemp = 0;                          // states (+ fp32 master weights) live in CPU RAM
@@ -140,7 +154,13 @@ function trainFit(c) {
   }
 
   if (shard === "zero2" || shard === "zero3") { grads /= n; optim /= n; gradHead /= n; stepTemp /= n; }
+  const z3 = shard === "zero3" ? n : 1;
   if (shard === "zero3") { weights /= n; ref /= n; casts /= n; }
+  // PPO's critic: a second trained copy (full) or a second adapter + value head on the shared base
+  const critic = obj.critic ? (meth.trainsAll ? weights - frozenExtra / z3 : wBytes * trainable / z3) + grads + optim : 0;
+  const rollout = TRAIN_ROLLOUT[c.rollout || "hf"];
+  const rolloutCopy = obj.gen && rollout.copy ? 2 * text / n : 0;   // vLLM's own weights, tensor-parallel over n
+  const frozen = ref + rm / z3;
 
   // ---- tokens in flight and what they keep alive
   const tokens = c.mb * c.seq * obj.seqMult;
@@ -160,13 +180,17 @@ function trainFit(c) {
   const logits = c.liger ? tokens * m.hidden * LIGER_BYTES_PER_HIDDEN : tokens * m.vocab * LOGIT_BYTES;
 
   // ---- GRPO generation: the policy samples completions before it trains on them
-  const kvCache = obj.gen ? c.group * c.mb * c.seq * kvBytesPerToken(m, c.seq) : 0;
+  // Two rollout techniques: sample the group in genChunks passes (KV cache shrinks, decoding
+  // repeats), and rlSleep (optimizer state goes to CPU while sampling, back for the update).
+  const chunks = obj.gen ? (c.genChunks || 1) : 1;
+  const kvCache = obj.gen ? c.group * c.mb * c.seq * kvBytesPerToken(m, c.seq) / chunks : 0;
 
-  const fixed = weights + optim + ref;
+  const fixed = weights + optim + frozen + critic + rolloutCopy;
   const fwdPeak = fixed + casts + acts + logits + gradHead;
   const bwdPeak = fixed + grads;
   const stepPeak = fixed + grads + stepTemp;
-  const genPeak = obj.gen ? fixed + kvCache + c.group * c.mb * m.vocab * 4 : 0;
+  const sleep = obj.gen && c.rlSleep ? optim : 0;
+  const genPeak = obj.gen ? fixed - sleep + kvCache + c.group * c.mb * m.vocab * 4 / chunks : 0;   // + fp32 sampling logits
   const allocated = Math.max(fwdPeak, bwdPeak, stepPeak, genPeak);
   const peakPhase = allocated === fwdPeak ? "forward" : allocated === stepPeak ? "optimizer"
     : allocated === genPeak ? "generation" : "backward";
@@ -178,7 +202,7 @@ function trainFit(c) {
   // ---- throughput, in useful (non-padding) training tokens per second
   const attnFwd = 2 * m.attn_full_q * c.seq + 2 * m.attn_slide_q * (m.window ? Math.min(c.seq, m.window) : c.seq);
   const fwd = 2 * matmulParams(m) + attnFwd;
-  const passes = meth.passes + (c.ckpt ? 1 : 0) + (obj.ref ? 1 : 0);
+  const passes = meth.passes + (c.ckpt ? 1 : 0) + (obj.ref ? 1 : 0) + (obj.critic ? meth.passes + 1 : 0);
   const flopsPerToken = fwd * passes;
   const peak = fp8 ? g.fp8 : g.tflops;
   let eff = (c.mfu || g.mfu) * meth.mfu;
@@ -190,23 +214,27 @@ function trainFit(c) {
   if (c.optOffload && meth.trainsAll) eff *= SPEEDUPS.optOffload;
   if (n > 1) eff *= SHARD_SCALING[shard];
   const useful = c.packing ? 1 : 1 - PAD_FRACTION;
-  let secPerToken = flopsPerToken / (n * peak * 1e12 * eff);
+  const secTrain = flopsPerToken / (n * peak * 1e12 * eff);
+  let secGen = 0;
   if (obj.gen) {
     // decoding is bandwidth-bound: every step reads the active weights once for the whole group
-    const activeBytes = (c.method === "qlora" ? NF4_BYTES : 2) * matmulParams(m);
-    secPerToken += activeBytes / (g.bw * 1e12 * 0.5) / (c.group * c.mb) / n;
+    const activeBytes = (c.method === "qlora" && !rollout.copy ? NF4_BYTES : 2) * matmulParams(m);
+    const decodeStep = activeBytes / (g.bw * 1e12 * rollout.bwEff) + m.layers * rollout.layerMs / 1000;
+    secGen = obj.genMult * chunks * decodeStep / (c.group * c.mb) / n;   // each data-parallel GPU decodes its own group
+    if (sleep) secGen += 2 * sleep / (PCIE_GBPS * 1e9) / (c.group * c.mb * c.seq) / n;
   }
+  const secPerToken = secTrain + secGen;
   const tokPerSec = useful / secPerToken;
   const hours = c.tokens / tokPerSec / 3600;
 
-  return {weights, grads, optim, ref, casts, gradHead, stepTemp, acts, logits, kvCache, overhead,
+  return {sleepBytes: sleep, weights, grads, optim, ref: frozen, critic, rolloutCopy, casts, gradHead, stepTemp, acts, logits, kvCache, overhead,
           fwdPeak, bwdPeak, stepPeak, genPeak, allocated, peakPhase, total, vram, verdict,
           trainable, textParams: text, totalParams: m.total, perTokLayer, flopsPerToken,
-          tokPerSec, hours, globalBatch: c.mb * n, fp8Used: fp8, noBf16: !g.bf16};
+          tokPerSec, hours, genShare: secGen / secPerToken, globalBatch: c.mb * n, fp8Used: fp8, noBf16: !g.bf16};
 }
 
 if (typeof module !== "undefined") {
-  module.exports = {TRAIN_GPUS, TRAIN_PLATFORMS, TRAIN_METHODS, TRAIN_OBJECTIVES, TRAIN_OPTIMIZERS,
-    CUDA_CONTEXT_GB, FRAG_HEADROOM, NF4_BYTES, LOGIT_BYTES, PAD_FRACTION, SPEEDUPS,
+  module.exports = {TRAIN_GPUS, TRAIN_PLATFORMS, TRAIN_METHODS, TRAIN_OBJECTIVES, TRAIN_OPTIMIZERS, TRAIN_ROLLOUT,
+    CUDA_CONTEXT_GB, FRAG_HEADROOM, NF4_BYTES, LOGIT_BYTES, PAD_FRACTION, PCIE_GBPS, SPEEDUPS,
     matmulParams, loraParams, actBytesPerTokenLayer, kvBytesPerToken, trainFit};
 }

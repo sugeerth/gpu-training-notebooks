@@ -8,15 +8,16 @@ const SEQS = [256, 512, 1024, 2048, 4096, 8192, 16384, 32768];
 const MBS = [1, 2, 4, 8, 16];
 const TOKENS = [1e6, 3e6, 1e7, 3e7, 1e8, 3e8, 1e9, 3e9];
 const DEFAULTS = {model: "Qwen3.5-4B", gpu: "T4", n: 2, shard: "ddp", method: "qlora", rank: 16, loraExperts: 0,
-  objective: "sft", group: 8, seq: 2048, mb: 2, precision: "mixed", optim: "adamw",
+  objective: "sft", group: 8, rollout: "hf", genChunks: 1, rlSleep: 0, seq: 2048, mb: 2, precision: "mixed", optim: "adamw",
   flash: 1, liger: 1, ckpt: 1, packing: 1, compile: 0, actOffload: 0, optOffload: 0, tokens: 1e7};
-const NUMERIC = ["n", "rank", "loraExperts", "group", "seq", "mb", "flash", "liger", "ckpt", "packing", "compile", "actOffload", "optOffload", "tokens"];
+const NUMERIC = ["n", "rank", "loraExperts", "group", "genChunks", "rlSleep", "seq", "mb", "flash", "liger", "ckpt", "packing", "compile", "actOffload", "optOffload", "tokens"];
 /* What the notebook ran when a key is missing from an older results file. */
 const MEASURE_DEFAULTS = {n: 1, shard: "ddp", flash: 1, liger: 0, packing: 1, compile: 0, precision: "mixed",
-  actOffload: 0, optOffload: 0, loraExperts: 0, group: 8, tokens: 1e7, rank: 16};
+  actOffload: 0, optOffload: 0, loraExperts: 0, group: 8, rollout: "hf", genChunks: 1, rlSleep: 0, tokens: 1e7, rank: 16};
 const NAIVE = {flash: 0, liger: 0, ckpt: 0, optim: "adamw", packing: 0, compile: 0, precision: "mixed", actOffload: 0, optOffload: 0};
 const COLAB = "https://colab.research.google.com/github/sugeerth/gpu-training-notebooks/blob/main/Will_It_Train_Measured.ipynb";
 const KAGGLE = "https://kaggle.com/kernels/welcome?src=https://github.com/sugeerth/gpu-training-notebooks/blob/main/Will_It_Train_Measured.ipynb";
+const SCRIPT = "https://raw.githubusercontent.com/sugeerth/gpu-training-notebooks/main/scripts/will_it_train_measure.py";
 const ADAPTER = {lora: 1, dora: 1, qlora: 1};
 
 const $ = id => document.getElementById(id);
@@ -41,6 +42,7 @@ function readHash() {
     if (key === "method" && !(v in TRAIN_METHODS)) continue;
     if (key === "objective" && !(v in TRAIN_OBJECTIVES)) continue;
     if (key === "optim" && !(v in TRAIN_OPTIMIZERS)) continue;
+    if (key === "rollout" && !(v in TRAIN_ROLLOUT)) continue;
     if (typeof v === "number" && !isFinite(v)) continue;
     state[key] = v;
   }
@@ -76,7 +78,7 @@ function cfgOf(run) {
   const gpu = measured && measured.gpu_key in TRAIN_GPUS ? measured.gpu_key : state.gpu;
   return Object.assign({}, DEFAULTS, MEASURE_DEFAULTS, {gpu}, run.cfg);
 }
-const MATCH_KEYS = ["model", "method", "objective", "seq", "mb", "ckpt", "optim", "flash", "liger", "precision"];
+const MATCH_KEYS = ["model", "method", "objective", "seq", "mb", "ckpt", "optim", "flash", "liger", "precision", "group", "rollout", "genChunks", "rlSleep"];
 function sameCfg(a, b) {
   for (const k of MATCH_KEYS) if (a[k] !== b[k]) return false;
   if (ADAPTER[a.method] && a.rank !== b.rank) return false;
@@ -153,7 +155,7 @@ function syncControls() {
   $("rank-q").hidden = state.method === "full";
   $("rank-hint").textContent = state.method === "galore" ? "projection rank" : "adapter rank";
   $("experts-q").hidden = !(m.experts && ADAPTER[state.method]);
-  $("group-q").hidden = state.objective !== "grpo";
+  $("group-q").hidden = !TRAIN_OBJECTIVES[state.objective].gen;
   $("platforms").querySelectorAll("button").forEach(b => {
     const p = TRAIN_PLATFORMS[b.dataset.p];
     b.setAttribute("aria-pressed", String(p.gpu === state.gpu && p.n === state.n));
@@ -177,11 +179,16 @@ function renderModelCard(m) {
 
 /* ====================================================================== verdict */
 function peakParts(r) {
-  if (r.peakPhase === "forward") return [["weights", r.weights, "weights"], ["optim", r.optim, "optimizer"], ["ref", r.ref, "reference model"],
+  const fixed = [["weights", r.weights, "weights"], ["optim", r.optim, "optimizer"], ["ref", r.ref, "reference / reward model"],
+    ["critic", r.critic, "PPO critic"], ["vllm", r.rolloutCopy, "vLLM weight copy"]];
+  return fixed.concat(phaseParts(r));
+}
+function phaseParts(r) {
+  if (r.peakPhase === "forward") return [
     ["casts", r.casts, "fp16 weight copies"], ["acts", r.acts, "activations"], ["logits", r.logits, "logits"], ["grads", r.gradHead, "LM-head grad"]];
-  if (r.peakPhase === "generation") return [["weights", r.weights, "weights"], ["optim", r.optim, "optimizer"], ["ref", r.ref, "reference model"],
-    ["kv", r.kvCache, "rollout KV cache"], ["logits", r.genPeak - r.weights - r.optim - r.ref - r.kvCache, "sampling logits"]];
-  return [["weights", r.weights, "weights"], ["optim", r.optim, "optimizer"], ["ref", r.ref, "reference model"],
+  if (r.peakPhase === "generation") return [
+    ["kv", r.kvCache, "rollout KV cache"], ["logits", r.genPeak - r.weights - r.optim - r.ref - r.critic - r.rolloutCopy - r.kvCache, "sampling logits"]];
+  return [
     ["grads", r.grads, "gradients"], ["temp", r.peakPhase === "optimizer" ? r.stepTemp : 0, "optimizer temporaries"]];
 }
 
@@ -257,7 +264,7 @@ function fullStackPatch(s) {
 function stackParts(r) {   // memory at the peak, grouped for the ladder bars
   const p = peakParts(r);
   const get = k => p.filter(x => x[0] === k).reduce((s, x) => s + x[1], 0);
-  return [["weights", get("weights") + get("ref"), "weights"], ["optim", get("optim"), "optimizer"],
+  return [["weights", get("weights") + get("ref") + get("critic") + get("vllm"), "weights"], ["optim", get("optim"), "optimizer"],
           ["acts", get("acts") + get("casts"), "activations"], ["logits", get("logits"), "logits"],
           ["grads", get("grads") + get("temp"), "gradients"], ["kv", get("kv"), "KV cache"]];
 }
@@ -315,13 +322,145 @@ function renderLadder() {
   $("ladder-aside").textContent = ml ? `dashed / dark = measured on ${measured.gpu}` : "assumed speedups";
 }
 
+/* ====================================================================== auto-tune */
+const TUNE_LABEL = {flash: v => v ? "SDPA" : "eager attn", liger: v => v ? "fused CE" : "full logits", ckpt: v => v ? "checkpointing" : "no checkpointing",
+  optim: v => TRAIN_OPTIMIZERS[v].label, precision: v => ({mixed: "mixed precision", bf16: "pure bf16", fp8: "FP8"})[v], mb: v => `micro-batch ${v}`,
+  packing: v => v ? "packing" : "padded", compile: v => v ? "compile" : "no compile", actOffload: v => v ? "act. offload" : "no act. offload",
+  optOffload: v => v ? "opt. offload" : "no opt. offload", rollout: v => TRAIN_ROLLOUT[v].label, genChunks: v => `${v}-pass sampling`, rlSleep: v => v ? "optimizer sleep" : "no sleep"};
+function tuneSpace(s, method) {
+  const g = TRAIN_GPUS[s.gpu], obj = TRAIN_OBJECTIVES[s.objective], full = TRAIN_METHODS[method].trainsAll;
+  const axes = {flash: [1, 0], liger: [1, 0], ckpt: [0, 1], packing: [1], compile: [1, 0], mb: [16, 8, 4, 2, 1],
+    optim: full ? ["adamw", "adamw8bit", "adafactor"] : ["adamw", "adamw8bit"],
+    precision: ["mixed"].concat(g.bf16 ? ["bf16"] : [], g.fp8 && method !== "qlora" ? ["fp8"] : []),
+    actOffload: [0, 1], optOffload: full ? [0, 1] : [0]};
+  if (obj.gen) Object.assign(axes, {rollout: ["hf", "vllm"], genChunks: [1, 2, 4], rlSleep: [0, 1]});
+  return axes;
+}
+function autotune(s, method) {
+  const axes = tuneSpace(s, method), keys = Object.keys(axes), mfu = measuredMfu() || undefined;
+  let best = null;
+  const walk = (i, cfg) => {
+    if (i === keys.length) {
+      const r = trainFit(Object.assign({}, cfg, {mfu}));
+      if (r.verdict !== "yes") return;
+      // ties (the model doesn't credit bigger micro-batches with speed): bigger batch, then less memory
+      if (!best || r.tokPerSec > best.r.tokPerSec * 1.0001 ||
+          (r.tokPerSec > best.r.tokPerSec * 0.9999 && (cfg.mb > best.cfg.mb || (cfg.mb === best.cfg.mb && r.total < best.r.total))))
+        best = {cfg: Object.assign({}, cfg), r};
+      return;
+    }
+    for (const v of axes[keys[i]]) { cfg[keys[i]] = v; walk(i + 1, cfg); }
+  };
+  walk(0, Object.assign({}, s, {method}));
+  return best;
+}
+function renderTune() {
+  const s = state, cur = fit(s), t0 = performance.now();
+  const methods = Object.keys(TRAIN_METHODS);
+  const rows = methods.map(mt => ({mt, b: autotune(s, mt)}));
+  const top = rows.filter(x => x.b).sort((a, b) => b.b.r.tokPerSec - a.b.r.tokPerSec)[0];
+  let n = 0;
+  for (const mt of methods) n += Object.values(tuneSpace(s, mt)).reduce((p, v) => p * v.length, 1);
+  $("tune-aside").textContent = `${n.toLocaleString()} setups searched in ${fmt(performance.now() - t0, 0)} ms`;
+  let html = `<div class="scroll"><table class="tune"><thead><tr><th>method</th><th>what to change from yours</th><th>GB</th><th>tok/s</th><th>${big(s.tokens)} tokens</th><th></th></tr></thead><tbody>`;
+  rows.forEach(({mt, b}, i) => {
+    if (!b) { html += `<tr><td><b>${TRAIN_METHODS[mt].label}</b></td><td colspan="5" style="color:var(--no)">nothing fits: needs a bigger card, shorter sequences or more GPUs</td></tr>`; return; }
+    const diff = Object.keys(TUNE_LABEL).filter(k => k in b.cfg && b.cfg[k] !== s[k]).map(k => `<span>${esc(TUNE_LABEL[k](b.cfg[k]))}</span>`).join("") || "<span>nothing: you're already there</span>";
+    const gain = cur.verdict === "yes" ? b.r.tokPerSec / cur.tokPerSec : null;
+    html += `<tr class="${top && top.mt === mt ? "best" : ""}"><td><b>${TRAIN_METHODS[mt].label}</b>${mt === s.method ? " <small>(yours)</small>" : ""}</td>
+      <td class="diff">${diff}</td><td>${gb(b.r.total)}</td>
+      <td>${fmt(b.r.tokPerSec, 0)}${gain ? ` <span class="gain">×${fmt(gain, 2)}</span>` : ""}</td><td>${dur(b.r.hours)}</td>
+      <td><button type="button" data-i="${i}">apply</button></td></tr>`;
+  });
+  html += `</tbody></table></div>`;
+  $("tune-body").innerHTML = html;
+  $("tune-body").querySelectorAll("button").forEach(btn => btn.addEventListener("click", () => {
+    const b = rows[+btn.dataset.i].b, patch = {};
+    for (const k of Object.keys(TUNE_LABEL).concat(["method"])) if (k in b.cfg) patch[k] = b.cfg[k];
+    set(patch);
+  }));
+}
+
+/* ====================================================================== online RL */
+const RL_OBJS = ["grpo", "dapo", "rloo", "ppo"], RL_GROUPS = [2, 4, 8, 16, 32, 64];
+function stepSeconds(c, r) {   // one optimizer step = group × micro-batch completions per GPU
+  return c.group * c.mb * c.n * c.seq * (c.packing ? 1 : 1 - PAD_FRACTION) / r.tokPerSec;
+}
+function renderRL() {
+  const isRL = TRAIN_OBJECTIVES[state.objective].gen;
+  const base = isRL ? state : Object.assign({}, state, {objective: "grpo"});
+  $("rl-aside").innerHTML = isRL ? `${TRAIN_OBJECTIVES[state.objective].label} · ${TRAIN_ROLLOUT[state.rollout].label}`
+    : `showing GRPO for this setup · <a href="#" id="rl-go">switch to GRPO</a>`;
+  if (!isRL) $("rl-go").addEventListener("click", e => { e.preventDefault(); set({objective: "grpo"}); });
+
+  // ---- left: rollouts per prompt
+  const pts = RL_GROUPS.map(gr => { const c = Object.assign({}, base, {group: gr}), r = fit(c); return {gr, c, r, t: stepSeconds(c, r)}; });
+  const meas = measured ? measured.runs.filter(run => !run.oom && run.meas && run.meas.gen_s !== undefined &&
+    sameCfg(cfgOf(run), Object.assign({}, base, {group: run.cfg.group}))) : [];
+  const W = 430, H = 250, padL = 44, padR = 44, padT = 16, padB = 40;
+  const tmax = Math.max(...pts.map(p => p.t), ...meas.map(x => x.meas.gen_s + x.meas.train_s)) * 1.12;
+  const mmax = Math.max(pts[0].r.vram, ...pts.map(p => p.r.total)) * 1.1;
+  const bw = (W - padL - padR) / pts.length, x = i => padL + bw * (i + 0.5);
+  const yt = v => padT + (H - padT - padB) * (1 - v / tmax), ym = v => padT + (H - padT - padB) * (1 - v / mmax);
+  let svg = `<h3>rollouts per prompt</h3><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Step time and peak memory against rollouts per prompt">`;
+  for (const f of [0, 0.5, 1]) svg += `<line class="grid" x1="${padL}" x2="${W - padR}" y1="${yt(tmax * f / 1.12)}" y2="${yt(tmax * f / 1.12)}"/><text x="${padL - 5}" y="${yt(tmax * f / 1.12) + 3}" text-anchor="end">${dur(tmax * f / 1.12 / 3600).replace(" min", "m").replace("< 1m", fmt(tmax * f / 1.12, 0) + "s")}</text>`;
+  pts.forEach((p, i) => {
+    const gen = p.t * p.r.genShare, tr = p.t - gen, on = p.gr === base.group && isRL, oom = p.r.verdict === "no";
+    svg += `<g class="rl-bar" data-g="${p.gr}" style="cursor:pointer;opacity:${oom ? 0.45 : 1}">
+      <rect x="${x(i) - bw * 0.32}" y="${yt(gen + tr)}" width="${bw * 0.64}" height="${Math.max(0, yt(gen) - yt(gen + tr))}" fill="var(--acts)"/>
+      <rect x="${x(i) - bw * 0.32}" y="${yt(gen)}" width="${bw * 0.64}" height="${yt(0) - yt(gen)}" fill="var(--kv)"/>
+      ${on ? `<rect x="${x(i) - bw * 0.4}" y="${padT}" width="${bw * 0.8}" height="${H - padT - padB}" fill="none" stroke="var(--ink)" stroke-dasharray="3 3"/>` : ""}
+      <text x="${x(i)}" y="${H - padB + 14}" text-anchor="middle" class="ink">${p.gr}</text>
+      <text x="${x(i)}" y="${H - padB + 27}" text-anchor="middle" style="fill:${oom ? "var(--no)" : "var(--ink-3)"}">${oom ? "OOM" : fmt(p.r.genShare * 100, 0) + "% gen"}</text>
+      <title>${p.gr} rollouts/prompt: ${fmt(p.t, 1)} s per step (${fmt(p.r.genShare * 100, 0)}% generating) · peak ${gb(p.r.total)} GB</title></g>`;
+  });
+  svg += `<line class="cap" x1="${padL}" x2="${W - padR}" y1="${ym(pts[0].r.vram)}" y2="${ym(pts[0].r.vram)}"/>`;
+  svg += `<path class="speed" style="stroke:var(--no)" d="${pts.map((p, i) => (i ? "L" : "M") + x(i) + "," + ym(p.r.total)).join("")}"/>`;
+  pts.forEach((p, i) => { svg += `<circle cx="${x(i)}" cy="${ym(p.r.total)}" r="3.5" fill="var(--no)"><title>peak ${gb(p.r.total)} GB</title></circle>`; });
+  for (const f of [0, 0.5, 1]) svg += `<text x="${W - padR + 5}" y="${ym(mmax * f / 1.1) + 3}" style="fill:var(--no)">${fmt(mmax * f / 1.1 / 1e9, 0)} GB</text>`;
+  for (const mr of meas) {
+    const i = RL_GROUPS.indexOf(mr.cfg.group);
+    if (i >= 0) svg += `<circle cx="${x(i)}" cy="${yt(mr.meas.gen_s + mr.meas.train_s)}" r="5" fill="var(--meas)" stroke="var(--panel)" stroke-width="1.5"><title>measured: ${fmt(mr.meas.gen_s, 1)} s generating + ${fmt(mr.meas.train_s, 1)} s training</title></circle>`;
+  }
+  svg += `</svg><div class="rl-key"><span><i style="background:var(--kv)"></i>generating</span><span><i style="background:var(--acts)"></i>training</span><span><i style="background:var(--no)"></i>peak GB (right)</span>${meas.length ? `<span><i style="background:var(--meas)"></i>measured step</span>` : ""}</div>`;
+  $("rl-groups").innerHTML = svg;
+  $("rl-groups").querySelectorAll(".rl-bar").forEach(g => g.addEventListener("click", () => set({objective: base.objective, group: +g.dataset.g})));
+
+  // ---- right: algorithm × rollout engine
+  const rows = [];
+  for (const o of RL_OBJS) for (const ro of Object.keys(TRAIN_ROLLOUT)) {
+    const c = Object.assign({}, base, {objective: o, rollout: ro}); rows.push({o, ro, c, r: fit(c)});
+  }
+  const vmax = Math.max(rows[0].r.vram, ...rows.map(x => x.r.total)) * 1.04;
+  let html = `<h3>algorithm × rollout engine <span class="aside">per GPU</span></h3>`;
+  for (const w of rows) {
+    const parts = peakParts(w.r).concat([["overhead", w.r.overhead, "CUDA context"]]).filter(p => p[1] > 0);
+    const on = isRL && w.o === state.objective && w.ro === state.rollout;
+    html += `<button type="button" class="algo" data-o="${w.o}" data-r="${w.ro}" aria-pressed="${on}">
+      <span><b>${TRAIN_OBJECTIVES[w.o].label}</b><small>${TRAIN_ROLLOUT[w.ro].label}</small></span>
+      <span class="stk">${parts.map(([k, v, l]) => `<i style="width:${v / vmax * 100}%;background:var(--${k})" title="${esc(l)}: ${gb(v)} GB"></i>`).join("")}<span class="cap" style="left:${w.r.vram / vmax * 100}%"></span></span>
+      <span class="r" style="color:${w.r.verdict === "no" ? "var(--no)" : "inherit"}">${gb(w.r.total)} GB<small>${fmt(w.r.tokPerSec, 0)} tok/s · ${fmt(w.r.genShare * 100, 0)}% gen</small></span></button>`;
+  }
+  const used = new Set(rows.flatMap(w => peakParts(w.r).filter(p => p[1] > 0).map(p => p[0])));
+  html += `<div class="rl-key">${[["weights", "weights"], ["optim", "optimizer"], ["ref", "ref / reward"], ["critic", "critic"], ["vllm", "vLLM copy"], ["kv", "KV cache"], ["logits", "logits"], ["acts", "activations"], ["grads", "grads"]]
+    .filter(([k]) => used.has(k)).map(([k, l]) => `<span><i style="background:var(--${k})"></i>${l}</span>`).join("")}<span><i style="background:var(--no)"></i>card</span></div>`;
+  $("rl-algos").innerHTML = html;
+  $("rl-algos").querySelectorAll(".algo").forEach(b => b.addEventListener("click", () => set({objective: b.dataset.o, rollout: b.dataset.r})));
+
+  const best = rows.filter(w => w.r.verdict !== "no").sort((a, b) => b.r.tokPerSec - a.r.tokPerSec)[0];
+  const cur = fit(base);
+  $("rl-sum").innerHTML = `${TRAIN_OBJECTIVES[base.objective].label} with ${base.group} rollouts per prompt spends <b>${fmt(cur.genShare * 100, 0)}%</b> of each step generating.
+    ${best ? `Fastest that fits here: <b>${TRAIN_OBJECTIVES[best.o].label} + ${TRAIN_ROLLOUT[best.ro].label}</b>, ${fmt(best.r.tokPerSec, 0)} tok/s at ${gb(best.r.total)} GB.` : "No RL algorithm fits this setup: try QLoRA, fused CE, or a bigger card."}`;
+}
+
 /* ====================================================================== step timeline */
-const TL_LAYERS = [["weights", "weights"], ["optim", "optimizer state"], ["ref", "reference model"], ["kv", "rollout KV cache"],
+const TL_LAYERS = [["weights", "weights"], ["optim", "optimizer state"], ["ref", "reference / reward model"], ["critic", "PPO critic"],
+  ["vllm", "vLLM weight copy"], ["kv", "rollout KV cache"],
   ["casts", "fp16 weight copies"], ["acts", "saved activations"], ["logits", "logits"], ["grads", "gradients"], ["temp", "optimizer temporaries"]];
 
 function timelinePoints(c, r) {
   const m = TRAIN_MODELS[c.model], L = m.layers, pts = [];
-  const base = {weights: r.weights, optim: r.optim, ref: r.ref};
+  const base = {weights: r.weights, optim: r.optim, ref: r.ref, critic: r.critic, vllm: r.rolloutCopy};
   const castsBody = r.casts * (1 - m.vocab * m.hidden / matmulParams(m));
   const tokens = c.mb * c.seq * TRAIN_OBJECTIVES[c.objective].seqMult;
   const inputs = c.ckpt ? (c.actOffload ? 0 : tokens * L * 2 * m.hidden) : r.acts;
@@ -535,7 +674,9 @@ function renderFixes(r) {
     if (s.method !== "qlora") add("QLoRA (4-bit frozen base)", {method: "qlora"});
     if (s.ckpt && !s.actOffload) add("Offload checkpointed activations", {actOffload: 1});
     if (s.seq > 512) add(`Shorter sequences: ${(s.seq / 2).toLocaleString()}`, {seq: s.seq / 2});
-    if (s.objective === "grpo" && s.group > 4) add(`GRPO group ${s.group / 2}`, {group: s.group / 2});
+    if (TRAIN_OBJECTIVES[s.objective].gen && s.group > 4) add(`${s.group / 2} rollouts per prompt`, {group: s.group / 2});
+    if (s.rollout === "vllm") add("HF generate (no second weight copy)", {rollout: "hf"});
+    if (s.objective === "ppo") add("GRPO instead of PPO (no critic, no reward model)", {objective: "grpo"});
     if (s.n < 8) add(`${s.n * 2} GPUs`, {n: s.n * 2, shard: "zero3"});
   }
   list.forEach(a => { a.r = fit(Object.assign({}, s, a.patch)); });
@@ -550,12 +691,14 @@ function renderFixes(r) {
 function renderMeasured(cur) {
   if (!measured) {
     $("m-aside").textContent = "nothing loaded yet";
-    $("m-body").innerHTML = `<div class="cta"><p>Everything above is a prediction. The companion notebook trains about 25
-      real configurations on whatever GPU it gets (free T4 on Colab, 2×T4 or P100 on Kaggle). It traces memory
-      after every block, climbs the same optimization ladder, and catches OOMs. Then it hands you a link that
-      opens this page with the measurements drawn on top.</p>
+    $("m-body").innerHTML = `<div class="cta"><p>Everything above is a prediction. The companion notebook trains about 30
+      real configurations on whatever GPU it gets, GRPO rollouts included. It traces memory after every block,
+      climbs the same optimization ladder, times rollouts against the policy update, and catches OOMs. Then it
+      gives you a link that opens this page with the measurements drawn on top.</p>
       <div class="btns"><a class="btn primary" href="${COLAB}" target="_blank" rel="noopener">▶ Open in Colab</a>
-      <a class="btn" href="${KAGGLE}" target="_blank" rel="noopener">▶ Open in Kaggle</a></div></div>`;
+      <a class="btn" href="${KAGGLE}" target="_blank" rel="noopener">▶ Open in Kaggle</a></div>
+      <p class="cli">No notebook needed: <code>uv run ${SCRIPT}</code> on any GPU box,
+      <code>hf jobs uv run --flavor t4-small ${SCRIPT}</code>, or <code>modal run scripts/modal_will_it_train.py --gpu H100</code>.</p></div>`;
     return;
   }
   const rows = measured.runs.map(run => {
@@ -638,7 +781,7 @@ function renderNotes(r) {
   const obj = TRAIN_OBJECTIVES[s.objective];
   if (obj.ref) notes.push(ADAPTER[s.method] ? `${obj.label} needs a reference policy. With adapters it is <b>free</b>: switch the adapter off.`
     : `${obj.label} needs a frozen <b>reference copy</b> of the model (${gb(r.ref)} GB here).`);
-  if (s.objective === "grpo") notes.push(`GRPO samples ${s.group} completions per prompt before training on them. Their KV cache is ${gb(r.kvCache)} GB${m.linear_layers ? `, kept small because only ${m.layers - m.linear_layers} of ${m.layers} layers keep a growing cache` : ""}, and generation is bandwidth-bound, which this throughput accounts for.`);
+  if (obj.gen) notes.push(`${obj.label} samples ${s.group} completions per prompt with ${TRAIN_ROLLOUT[s.rollout].label} before training on them. Their KV cache is ${gb(r.kvCache)} GB${m.linear_layers ? `, kept small because only ${m.layers - m.linear_layers} of ${m.layers} layers keep a growing cache` : ""}. Decoding is bandwidth-bound and takes <b>${fmt(r.genShare * 100, 0)}% of each step</b>${s.rollout === "vllm" ? `; vLLM decodes faster but keeps its own ${gb(r.rolloutCopy)} GB weight copy` : ""}.${s.objective === "dapo" ? " DAPO drops the KL term (no reference) but oversamples to replace groups with no reward signal." : ""}${s.objective === "ppo" ? ` PPO also trains a <b>critic</b> (${gb(r.critic)} GB) and scores rollouts with a frozen <b>reward model</b>.` : ""}`);
   if (s.objective === "simpo") notes.push("SimPO (and ORPO) are reference-free: chosen and rejected still double the tokens in flight, but there is no second model.");
   notes.push(`Peaks: forward ${gb(r.fwdPeak)}, backward ${gb(r.bwdPeak)}, optimizer ${gb(r.stepPeak)}${r.genPeak ? `, generation ${gb(r.genPeak)}` : ""} GB, plus ${CUDA_CONTEXT_GB} GB of CUDA context. Activations and gradients mostly never coexist.`);
   if (r.noBf16) notes.push(`The ${s.gpu} has no bf16, so train in fp16 with loss scaling. Memory is the same.`);
@@ -652,6 +795,8 @@ function render() {
   const r = fit(state), run = matchRun();
   renderVerdict(r, run);
   renderLadder();
+  renderTune();
+  renderRL();
   renderTimeline(state, r, run && !run.oom ? run : null);
   renderFrontier();
   renderHeatmaps();

@@ -3,7 +3,7 @@
   --ground:#e6ebec; --panel:#f9fbfb; --line:#cdd6d8; --line-soft:#dde4e5;
   --ink:#12181b; --ink-2:#4a585d; --ink-3:#6f8085; --accent:#0a6f78;
   --weights:#3f56b8; --optim:#83408c; --ref:#b07cc0; --casts:#8aa0e0; --acts:#0a8f86;
-  --logits:#c98a2c; --grads:#d0546b; --temp:#e9b3bd; --kv:#6a9c3a; --overhead:#9aa8ac;
+  --logits:#c98a2c; --grads:#d0546b; --temp:#e9b3bd; --kv:#6a9c3a; --overhead:#9aa8ac; --critic:#a0522d; --vllm:#2f86a6;
   --lookup:#5c7d8a; --extra:#b9c2c5; --dense:#3f56b8; --expert:#7d5ab8;
   --meas:#12181b; --yes:#17694a; --tight:#945c05; --no:#a33131;
   --shadow:0 1px 2px rgba(18,24,27,.06),0 10px 30px -20px rgba(18,24,27,.4);
@@ -15,7 +15,7 @@
     --ground:#0d1215; --panel:#151d21; --line:#2c3a40; --line-soft:#243136;
     --ink:#e3ebee; --ink-2:#a4b5bb; --ink-3:#7c9099; --accent:#4fd0d8;
     --weights:#8fa0f0; --optim:#c78fd0; --ref:#e2bde8; --casts:#5d6fb0; --acts:#4fd0c4;
-    --logits:#e8b065; --grads:#f08497; --temp:#7a4450; --kv:#9fd07a; --overhead:#4d6168;
+    --logits:#e8b065; --grads:#f08497; --temp:#7a4450; --kv:#9fd07a; --overhead:#4d6168; --critic:#e0915e; --vllm:#6cc3e0;
     --lookup:#7fa3b0; --extra:#3c4b50; --dense:#8fa0f0; --expert:#b39af0;
     --meas:#ffffff; --yes:#5bc596; --tight:#e0b25c; --no:#ef8b8b;
     --shadow:0 1px 2px rgba(0,0,0,.4),0 12px 34px -22px rgba(0,0,0,1);
@@ -193,3 +193,32 @@ a.btn { text-decoration:none; display:inline-flex; align-items:center; gap:6px; 
   padding:7px 9px; border-radius:4px; opacity:0; transition:opacity .1s; max-width:300px; }
 footer { border-top:1px solid var(--line); padding-top:20px; margin-top:36px; font-size:14.5px; color:var(--ink-3); max-width:880px; }
 @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+
+/* ---- auto-tune ------------------------------------------------------------- */
+#tune .lede { margin:0 0 12px; color:var(--ink-2); }
+.tune { width:100%; border-collapse:collapse; font:12px var(--mono); }
+.tune th { text-align:left; font-weight:600; color:var(--ink-3); font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; padding:6px 8px; border-bottom:1px solid var(--line); }
+.tune td { padding:7px 8px; border-bottom:1px solid var(--line-soft); vertical-align:middle; }
+.tune tr.best td { background:var(--line-soft); }
+.tune .diff span { display:inline-block; margin:1px 4px 1px 0; padding:1px 6px; border:1px solid var(--line); border-radius:3px; font-size:11px; }
+.tune .gain { color:var(--yes); font-weight:700; }
+.tune button { font:inherit; font-size:11px; padding:3px 9px; border:1px solid var(--accent); color:var(--accent); background:none; border-radius:4px; cursor:pointer; }
+.tune button:hover { background:var(--accent); color:var(--panel); }
+
+/* ---- online RL ------------------------------------------------------------ */
+#rl .lede { margin:0 0 12px; color:var(--ink-2); }
+#rl .two > div { min-width:0; }
+#rl h3 { font:600 10.5px var(--mono); letter-spacing:.06em; text-transform:uppercase; color:var(--ink-3); margin:0 0 6px; }
+.algo { display:grid; grid-template-columns:118px 1fr 92px; gap:8px; align-items:center; width:100%; padding:5px 6px;
+  border:0; border-radius:4px; background:none; font:11.5px var(--mono); color:var(--ink); cursor:pointer; text-align:left; }
+.algo:hover, .algo[aria-pressed="true"] { background:var(--line-soft); }
+.algo .stk { position:relative; display:flex; height:14px; background:var(--line-soft); border-radius:2px; overflow:hidden; }
+.algo .stk i { display:block; height:100%; }
+.algo .cap { position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--no); }
+.algo .r { text-align:right; color:var(--ink-2); }
+.algo small { display:block; color:var(--ink-3); font-size:10px; }
+.rl-sum { margin:12px 0 0; font:12px var(--mono); color:var(--ink-2); }
+.rl-key { display:flex; flex-wrap:wrap; gap:4px 12px; font:10.5px var(--mono); color:var(--ink-3); margin-top:8px; }
+.rl-key i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
+.cta .cli { margin:12px 0 0; font:11.5px var(--mono); color:var(--ink-3); line-height:1.9; }
+.cta .cli code { background:var(--line-soft); padding:1px 5px; border-radius:3px; color:var(--ink-2); word-break:break-all; }

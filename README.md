@@ -22,10 +22,16 @@ Everything is sized for **Kaggle's free 2×T4** or **Colab's free T4**, with sma
   use, on a GPU or a one-click platform (Colab, Kaggle 2×T4, a 4090, an 8×H100 node). You get every byte
   of a training step **animated phase by phase**, a **perf-gains ladder** from a naive PyTorch loop to a
   fully tuned one (memory and throughput at each step), the biggest model each setup can train, a
-  sequence × batch heatmap and a model × method matrix. Run
+  sequence × batch heatmap and a model × method matrix. **Online RL** (GRPO, DAPO, RLOO, PPO) shows how each step
+  splits between sampling rollouts and the policy update, with HF `generate` or colocated vLLM, chunked group
+  sampling and optimizer sleep. An **auto-tuner** searches tens of thousands of setups and gives, for each
+  method, the fastest one that fits. Run
   [Will_It_Train_Measured](Will_It_Train_Measured.ipynb) on **Colab or Kaggle** and it **projects real
   measurements back onto the page**: the measured ladder, the measured memory trace over the predicted one,
   a predicted-vs-measured scatter, and the real utilization of your GPU.
+  The measurement runs anywhere with a GPU. The script is generated from the notebook's own cells:
+  `uv run https://raw.githubusercontent.com/sugeerth/gpu-training-notebooks/main/scripts/will_it_train_measure.py`,
+  `hf jobs uv run --flavor t4-small <same URL>`, or `modal run scripts/modal_will_it_train.py --gpu H100`.
 - [**The Serving Console**](https://sugeerth.github.io/gpu-training-notebooks/demo/serving-console.html)
   — the full model. KV pool, tensor-parallel width, decode throughput, TTFT and cost per million
   tokens, with **every step of the arithmetic shown**, plus a roofline chart and triage for pasted

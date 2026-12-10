@@ -68,14 +68,28 @@
         <div class="seg" data-key="objective" role="group" aria-label="Objective">
           <button type="button" data-val="sft">SFT</button><button type="button" data-val="dpo">DPO</button>
           <button type="button" data-val="simpo">SimPO</button><button type="button" data-val="kto">KTO</button>
-          <button type="button" data-val="grpo">GRPO</button>
+        </div>
+        <span class="lbl">Online RL</span>
+        <div class="seg" data-key="objective" role="group" aria-label="Online RL objective">
+          <button type="button" data-val="grpo">GRPO</button><button type="button" data-val="dapo">DAPO</button>
+          <button type="button" data-val="rloo">RLOO</button><button type="button" data-val="ppo">PPO</button>
         </div>
         <div class="q" id="group-q">
-          <span class="lbl">GRPO group size</span>
-          <div class="seg" data-key="group" role="group" aria-label="GRPO group size">
+          <span class="lbl">Rollouts per prompt</span>
+          <div class="seg" data-key="group" role="group" aria-label="Rollouts per prompt">
             <button type="button" data-val="4">4</button><button type="button" data-val="8">8</button>
             <button type="button" data-val="16">16</button><button type="button" data-val="32">32</button>
+            <button type="button" data-val="64">64</button>
           </div>
+          <span class="lbl">Rollout engine</span>
+          <div class="seg" data-key="rollout" role="group" aria-label="Rollout engine">
+            <button type="button" data-val="hf">HF generate</button><button type="button" data-val="vllm">vLLM colocated</button>
+          </div>
+          <span class="lbl">Sample the group in</span>
+          <div class="seg" data-key="genChunks" role="group" aria-label="Sample the group in chunks">
+            <button type="button" data-val="1">1 pass</button><button type="button" data-val="2">2</button><button type="button" data-val="4">4 passes</button>
+          </div>
+          <label class="tog"><input type="checkbox" data-key="rlSleep"> optimizer sleeps on CPU during rollouts</label>
         </div>
       </fieldset>
 
@@ -145,6 +159,27 @@
         <div id="ladder"></div>
         <div class="ladder-foot"><span id="ladder-sum"></span>
           <button type="button" class="btn" id="apply-all">apply the whole stack</button></div>
+      </section>
+
+      <section class="card" id="tune">
+        <h2>Auto-tune: the fastest setup that fits <span class="aside" id="tune-aside"></span></h2>
+        <p class="lede">Keeps your model, hardware, objective and sequence length. Then it tries every combination of the
+          knobs below (kernels, checkpointing, optimizer, precision, micro-batch, offload, and for RL the rollout engine,
+          chunking and sleep) and keeps the fastest one that fits, for each method.</p>
+        <div id="tune-body"></div>
+      </section>
+
+      <section class="card" id="rl">
+        <h2>Online RL: rollouts vs training <span class="aside" id="rl-aside"></span></h2>
+        <p class="lede">GRPO, DAPO, RLOO and PPO sample their own completions before every update. Sampling is
+          decoding, so it's limited by memory bandwidth rather than FLOPs, and its KV cache competes with training
+          memory. Left: how step time and the peak change with the number of rollouts per prompt. Right: what each
+          algorithm and rollout engine costs. Click anything to load it.</p>
+        <div class="two">
+          <div id="rl-groups"></div>
+          <div id="rl-algos"></div>
+        </div>
+        <p class="rl-sum" id="rl-sum"></p>
       </section>
 
       <section class="card">

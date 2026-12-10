@@ -39,17 +39,17 @@ CATALOG_JS = REPO / "demo" / "train-models.js"
 CATALOG_JSON = REPO / "demo" / "train-models.json"
 
 EXACT = ("peakPhase", "verdict", "globalBatch", "noBf16", "fp8Used")
-NUMERIC = ("weights", "grads", "optim", "ref", "casts", "gradHead", "stepTemp", "acts", "logits", "kvCache",
+NUMERIC = ("sleepBytes", "weights", "grads", "optim", "ref", "critic", "rolloutCopy", "casts", "gradHead", "stepTemp", "acts", "logits", "kvCache",
            "overhead", "fwdPeak", "bwdPeak", "stepPeak", "genPeak", "allocated", "total", "vram", "trainable",
-           "textParams", "totalParams", "perTokLayer", "flopsPerToken", "tokPerSec", "hours")
-SHARED = ("TRAIN_GPUS", "TRAIN_METHODS", "TRAIN_OBJECTIVES", "TRAIN_OPTIMIZERS", "SPEEDUPS", "SHARD_SCALING",
-          "CUDA_CONTEXT_GB", "FRAG_HEADROOM", "NF4_BYTES", "LOGIT_BYTES", "LIGER_BYTES_PER_HIDDEN", "PAD_FRACTION")
+           "textParams", "totalParams", "perTokLayer", "flopsPerToken", "tokPerSec", "hours", "genShare")
+SHARED = ("TRAIN_GPUS", "TRAIN_METHODS", "TRAIN_OBJECTIVES", "TRAIN_OPTIMIZERS", "TRAIN_ROLLOUT", "SPEEDUPS", "SHARD_SCALING",
+          "CUDA_CONTEXT_GB", "FRAG_HEADROOM", "NF4_BYTES", "LOGIT_BYTES", "LIGER_BYTES_PER_HIDDEN", "PAD_FRACTION", "PCIE_GBPS")
 
 JS_HARNESS = """
 const cases = JSON.parse(require("fs").readFileSync(0, "utf8"));
 process.stdout.write(JSON.stringify({
-  shared: {TRAIN_GPUS, TRAIN_METHODS, TRAIN_OBJECTIVES, TRAIN_OPTIMIZERS, SPEEDUPS, SHARD_SCALING,
-           CUDA_CONTEXT_GB, FRAG_HEADROOM, NF4_BYTES, LOGIT_BYTES, LIGER_BYTES_PER_HIDDEN, PAD_FRACTION},
+  shared: {TRAIN_GPUS, TRAIN_METHODS, TRAIN_OBJECTIVES, TRAIN_OPTIMIZERS, TRAIN_ROLLOUT, SPEEDUPS, SHARD_SCALING,
+           CUDA_CONTEXT_GB, FRAG_HEADROOM, NF4_BYTES, LOGIT_BYTES, LIGER_BYTES_PER_HIDDEN, PAD_FRACTION, PCIE_GBPS},
   models: TRAIN_MODELS,
   results: cases.map(c => trainFit(c)),
 }));
@@ -85,14 +85,14 @@ def run_js(cases: list[dict]) -> dict:
 
 
 AXES = dict(
-    method=["full", "lora", "dora", "qlora", "galore"], objective=["sft", "dpo", "simpo", "kto", "grpo"],
+    method=["full", "lora", "dora", "qlora", "galore"], objective=["sft", "dpo", "simpo", "kto", "grpo", "dapo", "rloo", "ppo"], rollout=["hf", "vllm"], genChunks=[1, 2, 4], rlSleep=[0, 1],
     seq=[256, 512, 1024, 2048, 4096, 8192, 16384, 32768], mb=[1, 2, 4, 8, 16], n=[1, 2, 4, 8],
     shard=["ddp", "zero2", "zero3"], rank=[8, 16, 64, 256], loraExperts=[0, 1], group=[4, 8, 16],
     precision=["mixed", "bf16", "fp8"], optim=["adamw", "adamw8bit", "lion", "muon", "adafactor"],
     flash=[0, 1], liger=[0, 1], ckpt=[0, 1], packing=[0, 1], compile=[0, 1], actOffload=[0, 1],
     optOffload=[0, 1], tokens=[1e6, 1e7, 1e8, 3e9],
 )
-DEFAULT = dict(n=1, shard="ddp", rank=16, loraExperts=0, group=8, seq=1024, mb=4, precision="mixed",
+DEFAULT = dict(rollout="hf", genChunks=1, rlSleep=0, n=1, shard="ddp", rank=16, loraExperts=0, group=8, seq=1024, mb=4, precision="mixed",
                optim="adamw", flash=1, liger=0, ckpt=1, packing=1, compile=0, actOffload=0, optOffload=0, tokens=1e7)
 
 
