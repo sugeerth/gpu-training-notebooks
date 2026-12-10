@@ -32,9 +32,9 @@ Everything is sized for **Kaggle's free 2×T4** or **Colab's free T4**, with sma
   [Will_It_Train_Measured](Will_It_Train_Measured.ipynb) on **Colab or Kaggle** and it **projects real
   measurements back onto the page**: the measured ladder, the measured memory trace over the predicted one,
   a predicted-vs-measured scatter, and the real utilization of your GPU.
-  The measurement runs anywhere with a GPU. The script is generated from the notebook's own cells:
-  `uv run https://raw.githubusercontent.com/sugeerth/gpu-training-notebooks/main/scripts/will_it_train_measure.py`,
-  `hf jobs uv run --flavor t4-small <same URL>`, or `modal run scripts/modal_will_it_train.py --gpu H100`.
+  It's all free: *Run all* on a free Colab or Kaggle T4 (quick mode takes about 10 minutes; no restarts, no tokens,
+  and progress survives a crash), or on your own GPU with
+  `uv run https://raw.githubusercontent.com/sugeerth/gpu-training-notebooks/main/scripts/will_it_train_measure.py`.
 - [**The Serving Console**](https://sugeerth.github.io/gpu-training-notebooks/demo/serving-console.html)
   — the full model. KV pool, tensor-parallel width, decode throughput, TTFT and cost per million
   tokens, with **every step of the arithmetic shown**, plus a roofline chart and triage for pasted
