@@ -10,6 +10,9 @@ Everything is sized for **Kaggle's free 2×T4** or **Colab's free T4**, with sma
 
 **Browse with one-click Colab links:** [sugeerth.github.io/gpu-training-notebooks](https://sugeerth.github.io/gpu-training-notebooks/)
 
+<p align="center"><a href="https://sugeerth.github.io/gpu-training-notebooks/"><img src=".github/demo.png" alt="GPU Training Lab site: 45 notebooks, 23-notebook serving track" width="880"></a></p>
+<p align="center"><b><a href="https://sugeerth.github.io/gpu-training-notebooks/">Browse the notebooks and the three browser tools →</a></b> · <b><a href="https://sugeerth.github.io/gpu-training-notebooks/demo/will-it-train.html">Will it train? →</a></b></p>
+
 **Three browser tools, no install and no GPU:**
 
 - [**Will it fit?**](https://sugeerth.github.io/gpu-training-notebooks/demo/will-it-fit.html)
