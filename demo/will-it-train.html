@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Will It Train? — gpu-training-notebooks</title>
+<meta name="description" content="Will this fine-tune fit, how fast will it run, and which optimizations buy what? 29 current open models (Qwen 3.5–4, Gemma 4, gpt-oss, GLM, Llama, Ministral), read from their checkpoints. Real measurements from Colab or Kaggle drawn on top.">
+<link rel="stylesheet" href="will-it-train.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Will it train?</h1>
+      <p class="sub">Every byte and every FLOP of a fine-tune, for <b id="n-models">29</b> current open models,
+      on the GPU you actually have. It shows what fits, how long it takes, and what each optimization
+      buys you. Then <a href="#measured">run the notebook on Colab or Kaggle</a> and your real measurements
+      are drawn on top.</p>
+    </div>
+    <p class="stamp" id="stamp"></p>
+  </header>
+
+  <nav class="platforms" aria-label="Hardware presets" id="platforms"></nav>
+
+  <div class="layout">
+    <!-- ================================================================ controls -->
+    <aside class="ask" aria-label="Training configuration">
+      <fieldset>
+        <legend>Model</legend>
+        <select id="model" aria-label="Model"></select>
+        <div class="model-card" id="model-card"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Hardware</legend>
+        <div class="row2">
+          <select id="gpu" aria-label="GPU"></select>
+          <div class="seg" data-key="n" role="group" aria-label="Number of GPUs">
+            <button type="button" data-val="1">1</button><button type="button" data-val="2">2</button>
+            <button type="button" data-val="4">4</button><button type="button" data-val="8">8</button>
+          </div>
+        </div>
+        <div class="seg" data-key="shard" role="group" aria-label="Sharding">
+          <button type="button" data-val="ddp">DDP</button><button type="button" data-val="zero2">ZeRO-2</button>
+          <button type="button" data-val="zero3">ZeRO-3 / FSDP</button>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Method</legend>
+        <div class="seg" data-key="method" role="group" aria-label="Fine-tuning method">
+          <button type="button" data-val="full">Full</button><button type="button" data-val="lora">LoRA</button>
+          <button type="button" data-val="dora">DoRA</button><button type="button" data-val="qlora">QLoRA</button>
+          <button type="button" data-val="galore">GaLore</button>
+        </div>
+        <div class="q" id="rank-q">
+          <span class="lbl">Rank <span class="v" id="rank-hint"></span></span>
+          <div class="seg" data-key="rank" role="group" aria-label="Rank">
+            <button type="button" data-val="8">8</button><button type="button" data-val="16">16</button>
+            <button type="button" data-val="64">64</button><button type="button" data-val="256">256</button>
+          </div>
+        </div>
+        <label class="tog" id="experts-q"><input type="checkbox" data-key="loraExperts"> adapters on every expert too</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Objective</legend>
+        <div class="seg" data-key="objective" role="group" aria-label="Objective">
+          <button type="button" data-val="sft">SFT</button><button type="button" data-val="dpo">DPO</button>
+          <button type="button" data-val="simpo">SimPO</button><button type="button" data-val="kto">KTO</button>
+        </div>
+        <span class="lbl">Online RL</span>
+        <div class="seg" data-key="objective" role="group" aria-label="Online RL objective">
+          <button type="button" data-val="grpo">GRPO</button><button type="button" data-val="dapo">DAPO</button>
+          <button type="button" data-val="rloo">RLOO</button><button type="button" data-val="ppo">PPO</button>
+        </div>
+        <div class="q" id="group-q">
+          <span class="lbl">Rollouts per prompt</span>
+          <div class="seg" data-key="group" role="group" aria-label="Rollouts per prompt">
+            <button type="button" data-val="4">4</button><button type="button" data-val="8">8</button>
+            <button type="button" data-val="16">16</button><button type="button" data-val="32">32</button>
+            <button type="button" data-val="64">64</button>
+          </div>
+          <span class="lbl">Rollout engine</span>
+          <div class="seg" data-key="rollout" role="group" aria-label="Rollout engine">
+            <button type="button" data-val="hf">HF generate</button><button type="button" data-val="vllm">vLLM colocated</button>
+          </div>
+          <span class="lbl">Sample the group in</span>
+          <div class="seg" data-key="genChunks" role="group" aria-label="Sample the group in chunks">
+            <button type="button" data-val="1">1 pass</button><button type="button" data-val="2">2</button><button type="button" data-val="4">4 passes</button>
+          </div>
+          <label class="tog"><input type="checkbox" data-key="rlSleep"> optimizer sleeps on CPU during rollouts</label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Batch</legend>
+        <label class="lbl" for="seq">Sequence length <span class="v" id="seq-val"></span></label>
+        <input type="range" id="seq" min="0" max="7" step="1">
+        <span class="lbl">Micro-batch per GPU</span>
+        <div class="seg" data-key="mb" role="group" aria-label="Micro-batch">
+          <button type="button" data-val="1">1</button><button type="button" data-val="2">2</button>
+          <button type="button" data-val="4">4</button><button type="button" data-val="8">8</button>
+          <button type="button" data-val="16">16</button>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Precision &amp; optimizer</legend>
+        <div class="seg" data-key="precision" role="group" aria-label="Precision">
+          <button type="button" data-val="mixed">bf16 + fp32 master</button><button type="button" data-val="bf16">pure bf16</button>
+          <button type="button" data-val="fp8">FP8</button>
+        </div>
+        <div class="seg" data-key="optim" role="group" aria-label="Optimizer">
+          <button type="button" data-val="adamw">AdamW</button><button type="button" data-val="adamw8bit">8-bit</button>
+          <button type="button" data-val="lion">Lion</button><button type="button" data-val="muon">Muon</button>
+          <button type="button" data-val="adafactor">Adafactor</button>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Kernels &amp; memory tricks</legend>
+        <div class="chips" id="tricks">
+          <label class="tog"><input type="checkbox" data-key="flash"> FlashAttention</label>
+          <label class="tog"><input type="checkbox" data-key="liger"> fused cross-entropy</label>
+          <label class="tog"><input type="checkbox" data-key="ckpt"> grad checkpointing</label>
+          <label class="tog"><input type="checkbox" data-key="packing"> sequence packing</label>
+          <label class="tog"><input type="checkbox" data-key="compile"> torch.compile</label>
+          <label class="tog"><input type="checkbox" data-key="actOffload"> offload activations</label>
+          <label class="tog"><input type="checkbox" data-key="optOffload"> offload optimizer</label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Run length</legend>
+        <label class="lbl" for="tokens">Training tokens <span class="v" id="tokens-val"></span></label>
+        <input type="range" id="tokens" min="0" max="7" step="1">
+      </fieldset>
+    </aside>
+
+    <!-- ================================================================ results -->
+    <main class="results">
+      <section class="card verdict" aria-live="polite">
+        <p class="headline" id="headline"></p>
+        <p class="because" id="because"></p>
+        <div class="bar-block">
+          <div class="bar-label"><span id="bar-label"></span><span id="bar-total"></span></div>
+          <div class="bar" id="bar"></div>
+          <div class="key" id="key"></div>
+        </div>
+        <div class="stats" id="stats"></div>
+      </section>
+
+      <section class="card">
+        <h2>Perf gains: from naive to tuned <span class="aside" id="ladder-aside"></span></h2>
+        <p class="lede">Your exact configuration, starting from a default PyTorch loop and adding one
+        optimization at a time. Bars are per-GPU memory, the line is throughput. The memory changes are
+        arithmetic; the speedups are labelled as assumed until you load a measured run.</p>
+        <div id="ladder"></div>
+        <div class="ladder-foot"><span id="ladder-sum"></span>
+          <button type="button" class="btn" id="apply-all">apply the whole stack</button></div>
+      </section>
+
+      <section class="card" id="tune">
+        <h2>Auto-tune: the fastest setup that fits <span class="aside" id="tune-aside"></span></h2>
+        <p class="lede">Keeps your model, hardware, objective and sequence length. Then it tries every combination of the
+          knobs below (kernels, checkpointing, optimizer, precision, micro-batch, offload, and for RL the rollout engine,
+          chunking and sleep) and keeps the fastest one that fits, for each method.</p>
+        <div id="tune-body"></div>
+      </section>
+
+      <section class="card" id="rl">
+        <h2>Online RL: rollouts vs training <span class="aside" id="rl-aside"></span></h2>
+        <p class="lede">GRPO, DAPO, RLOO and PPO sample their own completions before every update. Sampling is
+          decoding, so it's limited by memory bandwidth rather than FLOPs, and its KV cache competes with training
+          memory. Left: how step time and the peak change with the number of rollouts per prompt. Right: what each
+          algorithm and rollout engine costs. Click anything to load it.</p>
+        <div class="two">
+          <div id="rl-groups"></div>
+          <div id="rl-algos"></div>
+        </div>
+        <p class="rl-sum" id="rl-sum"></p>
+      </section>
+
+      <section class="card">
+        <h2>Inside one training step <span class="aside" id="tl-aside"></span></h2>
+        <div id="timeline"></div>
+        <div class="tl-ctrl">
+          <button type="button" id="tl-play" aria-label="Play or pause">❚❚ pause</button>
+          <input type="range" id="tl-scrub" min="0" max="1000" value="0" aria-label="Position in the step">
+        </div>
+        <div class="tl-read" id="tl-read"></div>
+      </section>
+
+      <section class="card">
+        <h2>The biggest model each setup can train <span class="aside">at your sequence length, batch and tricks</span></h2>
+        <div id="frontier" class="scroll"></div>
+      </section>
+
+      <div class="two">
+        <section class="card">
+          <h2>Where the fit line is <span class="aside">seq × micro-batch</span></h2>
+          <div id="heat" class="hm"></div>
+          <div class="legend-scale"><span>0%</span><span class="ramp" id="ramp"></span><span>100%</span><span class="oom">OOM</span></div>
+        </section>
+        <section class="card fixes">
+          <h2 id="fixes-title"></h2>
+          <div id="fixes"></div>
+        </section>
+      </div>
+
+      <section class="card">
+        <h2>Every model × every method <span class="aside">on this hardware · click to load</span></h2>
+        <div id="matrix" class="hm scroll"></div>
+      </section>
+
+      <section class="card" id="measured">
+        <h2>Measured on a real GPU <span class="aside" id="m-aside"></span></h2>
+        <div id="m-body"></div>
+        <div class="drop" id="drop">Drop a <code>will_it_train_results.json</code> here, or
+          <label class="link">choose a file<input type="file" id="file" accept=".json,application/json" hidden></label></div>
+      </section>
+
+      <section class="card">
+        <h2>The arithmetic</h2>
+        <div class="note" id="note"></div>
+      </section>
+    </main>
+  </div>
+
+  <footer>
+    <p>Architectures are read from each checkpoint's <code>config.json</code> and safetensors headers by
+    <a href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/tools/build_train_catalog.py">build_train_catalog.py</a>,
+    and every total matches Hugging Face's own parameter count. The model is
+    <a href="train-model.js">train-model.js</a>. CI checks it against the Python port in
+    <a href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/Will_It_Train_Measured.ipynb">Will_It_Train_Measured</a>.
+    Serving instead? <a href="will-it-fit.html">Will it fit?</a></p>
+  </footer>
+</div>
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script src="train-models.js"></script>
+<script src="train-model.js"></script>
+<script src="will-it-train.js"></script>
+</body>
+</html>

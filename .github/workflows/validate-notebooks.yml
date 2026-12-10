@@ -24,6 +24,10 @@ jobs:
         run: python tools/audit_consistency.py
       - name: The demo console must reproduce the notebook's model
         run: python tools/verify_console.py
+      - name: Will-it-train must reproduce the measuring notebook's model
+        run: python tools/verify_will_it_train.py
+      - name: The measuring notebook and its script must be regenerated together
+        run: python tools/make_will_it_train.py --check
 
   execute:
     name: Execute CPU-only notebooks

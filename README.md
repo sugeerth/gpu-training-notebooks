@@ -1,6 +1,6 @@
 # GPU Training Notebooks
 
-Train an LLM, then actually serve it — for free. **44 self-contained notebooks** covering the full
+Train an LLM, then actually serve it — for free. **45 self-contained notebooks** covering the full
 lifecycle: distributed fine-tuning, DPO/GRPO alignment, LLM-as-judge evaluation, multimodal
 training, and a complete **23-notebook serving track** (vLLM, quantization, speculative decoding,
 observability, capacity planning, structured output, multi-LoRA, long context, MoE, RAG/agents,
@@ -10,20 +10,38 @@ Everything is sized for **Kaggle's free 2×T4** or **Colab's free T4**, with sma
 
 **Browse with one-click Colab links:** [sugeerth.github.io/gpu-training-notebooks](https://sugeerth.github.io/gpu-training-notebooks/)
 
-<p align="center"><a href="https://sugeerth.github.io/gpu-training-notebooks/"><img src=".github/demo.png" alt="GPU Training Lab site: 44 notebooks, 23-notebook serving track" width="880"></a></p>
-<p align="center"><b><a href="https://sugeerth.github.io/gpu-training-notebooks/">Browse the notebooks and the two browser tools →</a></b></p>
+<p align="center"><a href="https://sugeerth.github.io/gpu-training-notebooks/"><img src=".github/demo.png" alt="GPU Training Lab site: 45 notebooks, 23-notebook serving track" width="880"></a></p>
+<p align="center"><b><a href="https://sugeerth.github.io/gpu-training-notebooks/">Browse the notebooks and the three browser tools →</a></b> · <b><a href="https://sugeerth.github.io/gpu-training-notebooks/demo/will-it-train.html">Will it train? →</a></b></p>
 
-**Two browser tools, no install and no GPU:**
+**Three browser tools, no install and no GPU:**
 
 - [**Will it fit?**](https://sugeerth.github.io/gpu-training-notebooks/demo/will-it-fit.html)
   — the 30-second version. Model + GPU + conversation length → whether it fits and how many people
   can talk to it at once, with the memory split the way an engine's startup log splits it.
+- [**Will it train?**](https://sugeerth.github.io/gpu-training-notebooks/demo/will-it-train.html)
+  — the training side, for **29 current open models** (Qwen3.5/3.6/3.8, Qwen4, Gemma 4, gpt-oss,
+  Ministral 3, GLM-4.7, Llama 3), each counted tensor by tensor from its safetensors headers. Pick
+  Full/LoRA/DoRA/QLoRA/GaLore, SFT/DPO/SimPO/KTO/GRPO, an optimizer, a precision and the kernels you'd
+  use, on a GPU or a one-click platform (Colab, Kaggle 2×T4, a 4090, an 8×H100 node). You get every byte
+  of a training step **animated phase by phase**, a **perf-gains ladder** from a naive PyTorch loop to a
+  fully tuned one (memory and throughput at each step), the biggest model each setup can train, a
+  sequence × batch heatmap and a model × method matrix. **Online RL** (GRPO, DAPO, RLOO, PPO) shows how each step
+  splits between sampling rollouts and the policy update, with HF `generate` or colocated vLLM, chunked group
+  sampling and optimizer sleep. An **auto-tuner** searches tens of thousands of setups and gives, for each
+  method, the fastest one that fits. Run
+  [Will_It_Train_Measured](Will_It_Train_Measured.ipynb) on **Colab or Kaggle** and it **projects real
+  measurements back onto the page**: the measured ladder, the measured memory trace over the predicted one,
+  a predicted-vs-measured scatter, and the real utilization of your GPU.
+  The measurement runs anywhere with a GPU. The script is generated from the notebook's own cells:
+  `uv run https://raw.githubusercontent.com/sugeerth/gpu-training-notebooks/main/scripts/will_it_train_measure.py`,
+  `hf jobs uv run --flavor t4-small <same URL>`, or `modal run scripts/modal_will_it_train.py --gpu H100`.
 - [**The Serving Console**](https://sugeerth.github.io/gpu-training-notebooks/demo/serving-console.html)
   — the full model. KV pool, tensor-parallel width, decode throughput, TTFT and cost per million
   tokens, with **every step of the arithmetic shown**, plus a roofline chart and triage for pasted
   vLLM log lines.
 
-Both claim to use the notebooks' equations, and `tools/verify_console.py` enforces it in CI: it runs
+Each one claims to use the notebooks' equations, and CI enforces it: `tools/verify_console.py` and
+`tools/verify_will_it_train.py` run
 the notebook's Python and each page's JavaScript over thousands of configurations and requires them
 to agree, catalogs included.
 
@@ -42,6 +60,7 @@ to agree, catalogs included.
 | Notebook | What you learn | Runs on |
 |---|---|---|
 | [LoRA_QLoRA_FineTuning](LoRA_QLoRA_FineTuning.ipynb) | LoRA vs QLoRA vs full fine-tuning, side by side | Kaggle 2×T4 |
+| [**Will_It_Train_Measured**](Will_It_Train_Measured.ipynb) | Measure the perf ladder (naive → SDPA → fused CE → checkpointing → 8-bit Adam → packing → compile) and ~25 runs across current models on a real GPU, then **see them overlaid on the [Will it train?](https://sugeerth.github.io/gpu-training-notebooks/demo/will-it-train.html) page** | Colab T4 · Kaggle 2×T4 |
 | [Modern_Full_FineTuning_PostTraining](Modern_Full_FineTuning_PostTraining.ipynb) | Full-weight fine-tuning with the modern post-training stack | Kaggle 2×T4 |
 | [Distributed_Training_DeepSpeed](Distributed_Training_DeepSpeed.ipynb) | DPO + LoRA accelerated by DeepSpeed and Ray | Kaggle 2×T4 |
 | [Free_Distributed_SFT_DPO](Free_Distributed_SFT_DPO.ipynb) | The SFT → DPO pipeline entirely on free GPUs | Kaggle 2×T4 |
