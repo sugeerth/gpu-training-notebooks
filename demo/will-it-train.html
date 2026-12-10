@@ -169,6 +169,18 @@
         <div id="tune-body"></div>
       </section>
 
+      <section class="card" id="free">
+        <h2>A free week: how far it gets you <span class="aside" id="free-aside"></span></h2>
+        <p class="lede">What the free GPUs give you in one week, with the auto-tuner run for your model and method on each
+          one. Left: when you actually get the GPU, given each platform's session limits. Right: tokens per session
+          and per week, against your token goal. Click a platform to load its setup.</p>
+        <div class="two">
+          <div id="free-week"></div>
+          <div id="free-plan"></div>
+        </div>
+        <p class="rl-sum" id="free-sum"></p>
+      </section>
+
       <section class="card" id="rl">
         <h2>Online RL: rollouts vs training <span class="aside" id="rl-aside"></span></h2>
         <p class="lede">GRPO, DAPO, RLOO and PPO sample their own completions before every update. Sampling is
@@ -219,6 +231,13 @@
         <div id="m-body"></div>
         <div class="drop" id="drop">Drop a <code>will_it_train_results.json</code> here, or
           <label class="link">choose a file<input type="file" id="file" accept=".json,application/json" hidden></label></div>
+      </section>
+
+      <section class="card" id="community">
+        <h2>Measured by everyone <span class="aside" id="c-aside"></span></h2>
+        <p class="lede">Real runs that people shared from the free notebook, each compared with what this page predicts for
+          the same setup. One row per GPU. A dot on the dashed line means the prediction was exact. Click one to load it.</p>
+        <div id="c-body"></div>
       </section>
 
       <section class="card">

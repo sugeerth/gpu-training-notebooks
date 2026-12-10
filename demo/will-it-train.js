@@ -19,6 +19,11 @@ const COLAB = "https://colab.research.google.com/github/sugeerth/gpu-training-no
 const KAGGLE = "https://kaggle.com/kernels/welcome?src=https://github.com/sugeerth/gpu-training-notebooks/blob/main/Will_It_Train_Measured.ipynb";
 const SCRIPT = "https://raw.githubusercontent.com/sugeerth/gpu-training-notebooks/main/scripts/will_it_train_measure.py";
 const ADAPTER = {lora: 1, dora: 1, qlora: 1};
+const ISSUE = "https://github.com/sugeerth/gpu-training-notebooks/issues/new?template=measured-run.yml";
+function shareUrl() {        // a prefilled issue when the link fits in a URL, else the bare form (link is copied)
+  const link = location.href, url = `${ISSUE}&title=${encodeURIComponent(`Measured runs: ${measured.gpu} on ${measured.platform || "?"}`)}&run=${encodeURIComponent(link)}`;
+  return url.length < 8000 ? {url, copy: false} : {url: ISSUE, copy: true, link};
+}
 
 const $ = id => document.getElementById(id);
 const fmt = (x, d) => x.toLocaleString(undefined, {minimumFractionDigits: d, maximumFractionDigits: d});
@@ -85,15 +90,15 @@ function sameCfg(a, b) {
   return a.n === 1 && b.n === 1;
 }
 function matchRun() { return measured ? measured.runs.find(r => sameCfg(cfgOf(r), state)) || null : null; }
-function measuredMfu() {   // median utilization implied by the measured runs on this GPU
-  if (!measured || measured.gpu_key !== state.gpu) return null;
+function measuredMfu(gpu = state.gpu) {   // median utilization implied by the measured runs on that GPU
+  if (!measured || measured.gpu_key !== gpu) return null;
   const vals = measured.runs.filter(r => !r.oom && r.meas && r.meas.tok_s > 0).map(r => {
     const c = cfgOf(r), p = trainFit(Object.assign({}, c, {mfu: 1}));
     return r.meas.tok_s / p.tokPerSec;   // tok/s at MFU=1 scales linearly with MFU
   }).sort((a, b) => a - b);
   return vals.length ? vals[Math.floor(vals.length / 2)] : null;
 }
-const fit = c => { const mfu = measuredMfu(); return trainFit(mfu ? Object.assign({}, c, {mfu}) : c); };
+const fit = c => { const mfu = measuredMfu(c.gpu); return trainFit(mfu ? Object.assign({}, c, {mfu}) : c); };
 
 /* ====================================================================== tooltip */
 const tip = $("tip");
@@ -338,7 +343,7 @@ function tuneSpace(s, method) {
   return axes;
 }
 function autotune(s, method) {
-  const axes = tuneSpace(s, method), keys = Object.keys(axes), mfu = measuredMfu() || undefined;
+  const axes = tuneSpace(s, method), keys = Object.keys(axes), mfu = measuredMfu(s.gpu) || undefined;
   let best = null;
   const walk = (i, cfg) => {
     if (i === keys.length) {
@@ -380,6 +385,98 @@ function renderTune() {
     for (const k of Object.keys(TUNE_LABEL).concat(["method"])) if (k in b.cfg) patch[k] = b.cfg[k];
     set(patch);
   }));
+}
+
+/* ====================================================================== a free week */
+/* Free GPU quotas as published (or, for Colab, as commonly observed: Google publishes none).
+   They change; each row links to where to check yours. */
+const FREE_TIERS = [
+  {key: "kaggle", label: "Kaggle", gpu: "T4", n: 2, week: 30, session: 12, color: "--dense",
+   note: "≈30 GPU-h/week (it floats) · 12 h sessions · 2× T4 or 1× P100", check: "kaggle.com/settings"},
+  {key: "studiolab", label: "Studio Lab", gpu: "T4", n: 1, week: 28, session: 4, daily: 4, color: "--expert",
+   note: "4 GPU-h per 24 h · 4 h sessions · T4", check: "studiolab.sagemaker.aws"},
+  {key: "colab", label: "Colab free", gpu: "T4", n: 1, week: 12, session: 12, color: "--lookup", assumed: true,
+   note: "no published quota · ASSUMED one ~12 h session a week; often less", check: "colab.research.google.com"},
+];
+function sessionsOf(t) {     // GPU hours per day over one week: [[day, hours], ...]
+  const out = [];
+  let left = t.week;
+  for (let d = 0; d < 7 && left > 0; d++) {
+    const h = Math.min(left, t.daily || t.session);
+    out.push([d, h]);
+    left -= h;
+    if (!t.daily) d++;          // a long session, then a day off: what people actually manage
+  }
+  return out;
+}
+function freeTierPlan(t) {
+  const base = Object.assign({}, state, {gpu: t.gpu, n: t.n, shard: t.n > 1 && state.n > 1 ? state.shard : "ddp"});
+  let mt = state.method, b = autotune(base, mt);
+  if (!b) {                    // your method doesn't fit this card: the fastest one that does
+    for (const m of Object.keys(TRAIN_METHODS)) {
+      const x = m === state.method ? null : autotune(base, m);
+      if (x && (!b || x.r.tokPerSec > b.r.tokPerSec)) { b = x; mt = m; }
+    }
+  }
+  if (!b) return {t, b: null};
+  const perHour = b.r.tokPerSec * 3600;
+  return {t, b, mt, perHour, perSession: perHour * t.session, perWeek: perHour * t.week};
+}
+function renderFree() {
+  const plans = FREE_TIERS.map(freeTierPlan), ok = plans.filter(p => p.b);
+  const perWeek = ok.reduce((s, p) => s + p.perWeek, 0);
+  const weeks = perWeek ? state.tokens / perWeek : Infinity;
+  $("free-aside").textContent = `${state.model} · ${TRAIN_OBJECTIVES[state.objective].label} · ${state.seq} tokens`;
+
+  // ---- left: one week of free GPU time, hour by hour
+  const W = 430, rowH = 46, padL = 92, padT = 18, H = padT + rowH * FREE_TIERS.length + 22;
+  const dx = (W - padL - 6) / 7;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Free GPU hours per day over one week, per platform">`;
+  ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].forEach((d, i) => { svg += `<text x="${padL + dx * (i + 0.5)}" y="${padT - 6}" text-anchor="middle">${d}</text>`; });
+  plans.forEach((p, i) => {
+    const y0 = padT + i * rowH, t = p.t;
+    svg += `<g class="free-row" data-i="${i}" style="cursor:pointer;opacity:${p.b ? 1 : 0.4}">
+      <rect x="0" y="${y0}" width="${W}" height="${rowH - 6}" fill="transparent"/>
+      <text x="0" y="${y0 + 15}" class="ink" style="font-weight:600">${esc(t.label)}</text>
+      <text x="0" y="${y0 + 29}">${t.n > 1 ? t.n + "× " : ""}${t.gpu} · ${t.week} h${t.assumed ? "*" : ""}</text>`;
+    for (let d = 0; d < 7; d++) svg += `<rect x="${padL + dx * d + 1}" y="${y0}" width="${dx - 2}" height="${rowH - 10}" fill="var(--line-soft)" rx="2"/>`;
+    for (const [d, h] of sessionsOf(t)) {
+      const hh = (rowH - 10) * h / 12;
+      svg += `<rect x="${padL + dx * d + 1}" y="${y0 + rowH - 10 - hh}" width="${dx - 2}" height="${hh}" fill="var(${t.color})" rx="2" ${t.assumed ? `fill-opacity=".55"` : ""}>
+        <title>${esc(t.label)}: ${h} GPU-hours${p.b ? ` ≈ ${big(p.perHour * h)} tokens` : ""}</title></rect>`;
+    }
+    svg += `<title>${esc(t.note)}</title></g>`;
+  });
+  svg += `<text x="${padL}" y="${H - 4}">bar height = GPU hours that day (full = 12 h)</text></svg>`;
+  $("free-week").innerHTML = svg;
+  $("free-week").querySelectorAll(".free-row").forEach(g => g.addEventListener("click", () => {
+    const p = plans[+g.dataset.i]; if (!p.b) return;
+    const patch = {gpu: p.t.gpu, n: p.t.n, method: p.mt};
+    for (const k of Object.keys(TUNE_LABEL)) if (k in p.b.cfg) patch[k] = p.b.cfg[k];
+    set(patch);
+  }));
+
+  // ---- right: tokens per week toward your goal
+  const scale = Math.max(perWeek, state.tokens) * 1.02 || 1;
+  let html = `<div class="free-goal"><div class="stk">${ok.map(p => `<i style="width:${p.perWeek / scale * 100}%;background:var(${p.t.color})" title="${esc(p.t.label)}: ${big(p.perWeek)} tokens a week"></i>`).join("")}
+    <span class="goal" style="left:${Math.min(100, state.tokens / scale * 100)}%"><b>${big(state.tokens)} goal</b></span></div></div>
+    <table class="free"><thead><tr><th>platform</th><th>setup the tuner picked</th><th>tok/s</th><th>per session</th><th>per week</th></tr></thead><tbody>`;
+  for (const p of plans) {
+    if (!p.b) { html += `<tr><td><i class="sw" style="background:var(${p.t.color})"></i><b>${esc(p.t.label)}</b></td><td colspan="4" style="color:var(--no)">doesn't fit on ${p.t.n > 1 ? p.t.n + "× " : ""}${p.t.gpu} with any method at ${state.seq} tokens</td></tr>`; continue; }
+    const swapped = p.mt !== state.method ? ` <span class="swap">${TRAIN_METHODS[p.mt].label}: ${TRAIN_METHODS[state.method].label} doesn't fit</span>` : "";
+    html += `<tr><td><i class="sw" style="background:var(${p.t.color})"></i><b>${esc(p.t.label)}</b><small>${esc(p.t.note)}</small></td>
+      <td class="diff">${TRAIN_METHODS[p.mt].label}${swapped} · mb ${p.b.cfg.mb}${p.b.cfg.ckpt ? " · ckpt" : ""}${p.b.cfg.liger ? " · fused CE" : ""}${p.b.cfg.optim !== "adamw" ? " · " + TRAIN_OPTIMIZERS[p.b.cfg.optim].label : ""}</td>
+      <td>${fmt(p.b.r.tokPerSec, 0)}</td><td>${big(p.perSession)}</td><td><b>${big(p.perWeek)}</b></td></tr>`;
+  }
+  html += `</tbody></table>`;
+  $("free-plan").innerHTML = html;
+  const one = ok.length ? ok.reduce((a, p) => p.perWeek > a.perWeek ? p : a) : null;
+  $("free-sum").innerHTML = !ok.length ? `Nothing free fits this model at ${state.seq} tokens. Try a smaller model, QLoRA, or shorter sequences.`
+    : `All ${ok.length} free platforms together give about <b>${big(perWeek)} tokens a week</b>. ` + (weeks <= 1
+      ? `Your ${big(state.tokens)} tokens fit in one free week: <b>${dur(state.tokens / one.perHour)} on ${esc(one.t.label)}</b>
+         (${Math.ceil(state.tokens / one.perSession)} session${Math.ceil(state.tokens / one.perSession) > 1 ? "s" : ""}).`
+      : `Your ${big(state.tokens)} tokens take <b>${fmt(weeks, weeks < 10 ? 1 : 0)} weeks</b> using all of them, ${fmt(state.tokens / one.perWeek, weeks < 10 ? 1 : 0)} on ${esc(one.t.label)} alone.`)
+      + ` Sessions end, so save a checkpoint every session and resume.`;
 }
 
 /* ====================================================================== online RL */
@@ -751,7 +848,15 @@ function renderMeasured(cur) {
     <p class="because" style="margin-top:12px;font-size:14px">Click a point or row to load it. The step timeline then shows the
       <b>measured trace</b> over the prediction. ✕ = ran out of memory.
       <a href="${COLAB}" target="_blank" rel="noopener">Colab</a> · <a href="${KAGGLE}" target="_blank" rel="noopener">Kaggle</a> ·
-      <button class="btn" id="m-clear" style="padding:2px 8px;font-size:11px">clear</button></p>`;
+      <button class="btn" id="m-clear" style="padding:2px 8px;font-size:11px">clear</button></p>
+    ${runParam ? `<p class="share"><a class="btn primary" id="m-share" href="#" target="_blank" rel="noopener">Share on the community chart →</a>
+      <span>opens a prefilled GitHub issue; a bot checks it and replies with your prediction errors</span></p>` : ""}`;
+  if (runParam) {
+    const s = shareUrl(), a = $("m-share");
+    a.href = s.url;
+    if (s.copy) a.addEventListener("click", () => { try { navigator.clipboard.writeText(s.link); } catch (e) { /* ignore */ }
+      a.textContent = "Link copied: paste it into the issue →"; });
+  }
   $("m-body").querySelectorAll("[data-i]").forEach(el => {
     const x = rows[+el.dataset.i];
     el.addEventListener("click", () => { hideTip(); set(Object.fromEntries(Object.entries(x.c).filter(([k]) => k in DEFAULTS))); });
@@ -761,6 +866,71 @@ function renderMeasured(cur) {
     measured = null; runParam = null;
     try { localStorage.removeItem("will-it-train:measured"); } catch (e) { /* ignore */ }
     writeHash(); render();
+  });
+}
+
+/* ====================================================================== community */
+let community = [];
+async function loadCommunity() {
+  try { const r = await fetch("community-runs.json", {cache: "no-cache"}); if (r.ok) community = (await r.json()).runs || []; }
+  catch (e) { community = []; }
+}
+function renderCommunity() {
+  const pts = community.filter(x => x.gpu_key in TRAIN_GPUS && x.cfg && x.cfg.model in TRAIN_MODELS).map(x => {
+    const c = Object.assign({}, DEFAULTS, MEASURE_DEFAULTS, {gpu: x.gpu_key}, x.cfg), p = trainFit(c);
+    const m = x.oom ? null : x.meas.peak * 1e6;
+    return {x, c, p, err: m ? (p.allocated - m) / m : null, speed: m && x.meas.tok_s ? x.meas.tok_s / p.tokPerSec : null};
+  });
+  const gpus = [...new Set(pts.map(q => q.x.gpu_key))];
+  const people = new Set(community.map(x => x.issue)).size;
+  $("c-aside").textContent = pts.length ? `${pts.length} runs · ${gpus.length} GPU type${gpus.length > 1 ? "s" : ""} · ${people} submission${people > 1 ? "s" : ""}` : "no runs yet";
+  if (!pts.length) {
+    $("c-body").innerHTML = `<div class="cta"><p>Every dot here will be one real training run on someone's GPU, compared with what this page
+      predicted for it. There aren't any yet. Run the notebook free (about 10 minutes on a T4), open the link it
+      prints, and press <b>Share on the community chart</b>. A bot checks the numbers and replies on GitHub.</p>
+      <div class="btns"><a class="btn primary" href="${COLAB}" target="_blank" rel="noopener">▶ Measure free on Colab</a>
+      <a class="btn" href="${KAGGLE}" target="_blank" rel="noopener">▶ Kaggle</a>
+      <a class="btn" href="${ISSUE}" target="_blank" rel="noopener">Share results you already have</a></div></div>`;
+    return;
+  }
+  const col = {full: "var(--grads)", lora: "var(--acts)", qlora: "var(--weights)", dora: "var(--logits)", galore: "var(--optim)"};
+  const strip = (title, key, lo, hi, ticks, fmtT, band, unitNote) => {
+    const W = 430, rowH = 30, padL = 86, padT = 24, H = padT + rowH * gpus.length + 26;
+    const lx = v => Math.log(v), X = v => padL + (W - padL - 10) * (lx(Math.min(hi, Math.max(lo, v))) - lx(lo)) / (lx(hi) - lx(lo));
+    let s = `<h3>${title}</h3><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)} by GPU">`;
+    s += `<rect x="${X(band[0])}" y="${padT - 4}" width="${X(band[1]) - X(band[0])}" height="${rowH * gpus.length}" fill="var(--accent)" opacity=".10"/>`;
+    for (const t of ticks) s += `<line class="grid" x1="${X(t)}" x2="${X(t)}" y1="${padT - 4}" y2="${padT + rowH * gpus.length - 4}"/><text x="${X(t)}" y="${padT + rowH * gpus.length + 10}" text-anchor="middle">${fmtT(t)}</text>`;
+    s += `<line x1="${X(1)}" x2="${X(1)}" y1="${padT - 8}" y2="${padT + rowH * gpus.length}" stroke="var(--accent)" stroke-dasharray="4 3"/>`;
+    gpus.forEach((g, gi) => {
+      const y = padT + gi * rowH + rowH / 2 - 4;
+      s += `<text x="0" y="${y + 4}" class="ink" style="font-weight:600">${esc(g)}</text>`;
+      pts.forEach((q, i) => {
+        if (q.x.gpu_key !== g || q[key] === null) return;
+        const jitter = ((i * 37) % 11 - 5) * 1.3;
+        s += `<circle data-i="${i}" cx="${X(q[key])}" cy="${y + jitter}" r="4.5" fill="${col[q.c.method] || "var(--ink-3)"}" stroke="var(--panel)" stroke-width="1.2" style="cursor:pointer"/>`;
+      });
+    });
+    return s + `<text x="${padL}" y="${H - 2}">${unitNote}</text></svg>`;
+  };
+  const memRatio = q => q.err === null ? null : 1 + q.err;
+  pts.forEach(q => { q.mem = memRatio(q); });
+  const errs = pts.filter(q => q.err !== null).map(q => Math.abs(q.err)).sort((a, b) => a - b);
+  const sp = pts.filter(q => q.speed).map(q => q.speed).sort((a, b) => a - b);
+  const ooms = pts.filter(q => q.x.oom), called = ooms.filter(q => q.p.total > q.p.vram).length;
+  $("c-body").innerHTML = `<div class="chips-row">
+      <span class="chip">median memory error <b>${fmt((errs[errs.length >> 1] || 0) * 100, 1)}%</b></span>
+      <span class="chip">within ±10% <b>${errs.filter(e => e <= 0.1).length}/${errs.length}</b></span>
+      ${ooms.length ? `<span class="chip">OOMs predicted <b>${called}/${ooms.length}</b></span>` : ""}
+      ${sp.length ? `<span class="chip">median speed: measured is <b>×${fmt(sp[sp.length >> 1], 2)}</b> the prediction</span>` : ""}</div>
+    <div class="two"><div id="c-mem">${strip("peak memory: predicted ÷ measured", "mem", 0.5, 2, [0.5, 0.75, 1, 1.5, 2], t => "×" + t, [0.9, 1.1], "shaded: within 10%")}</div>
+    <div id="c-speed">${strip("speed: measured ÷ predicted", "speed", 0.2, 5, [0.25, 0.5, 1, 2, 4], t => "×" + t, [0.8, 1.25], "right of 1: faster than predicted")}</div></div>
+    <div class="rl-key">${Object.entries(col).filter(([k]) => pts.some(q => q.c.method === k)).map(([k, v]) => `<span><i style="background:${v}"></i>${TRAIN_METHODS[k].label}</span>`).join("")}</div>`;
+  $("c-body").querySelectorAll("circle[data-i]").forEach(el => {
+    const q = pts[+el.dataset.i];
+    hover(el, () => `<b>${esc(q.c.model)}</b> · ${TRAIN_METHODS[q.c.method].label} · ${q.c.mb}×${q.c.seq} on ${esc(q.x.gpu || q.x.gpu_key)}
+      <br>predicted ${gb(q.p.allocated)} GB · measured ${q.x.oom ? "OOM" : gb(q.x.meas.peak * 1e6) + " GB"}${q.speed ? `<br>${fmt(q.x.meas.tok_s, 0)} tok/s measured vs ${fmt(q.p.tokPerSec, 0)} predicted` : ""}
+      <br><small>${esc(q.x.platform || "")} · ${esc(q.x.when || "")} · issue #${q.x.issue}</small>`);
+    el.addEventListener("click", () => { hideTip(); set(Object.fromEntries(Object.entries(q.c).filter(([k]) => k in DEFAULTS))); });
   });
 }
 
@@ -798,11 +968,13 @@ function render() {
   renderLadder();
   renderTune();
   renderRL();
+  renderFree();
   renderTimeline(state, r, run && !run.oom ? run : null);
   renderFrontier();
   renderHeatmaps();
   renderFixes(r);
   renderMeasured(run);
+  renderCommunity();
   renderNotes(r);
 }
 
@@ -839,6 +1011,7 @@ $("tl-scrub").addEventListener("input", e => { tlT = e.target.value / 1000; tlPl
   } else {
     try { const s = localStorage.getItem("will-it-train:measured"); if (s) acceptPayload(JSON.parse(s)); } catch (e) { /* ignore */ }
   }
+  await loadCommunity();
   normalize(); writeHash(); render(); syncPlay();
   requestAnimationFrame(tick);
   if (encoded && measured) $("measured").scrollIntoView({block: "start"});

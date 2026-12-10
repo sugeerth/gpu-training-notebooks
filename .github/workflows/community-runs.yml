@@ -1,0 +1,61 @@
+name: Community runs
+
+# Measured results arrive as issues (.github/ISSUE_TEMPLATE/measured-run.yml). The issue text is untrusted:
+# it only ever reaches tools/community_runs.py as a file (the event payload), never a shell or an expression.
+on:
+  issues:
+    types: [opened, edited, labeled]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: community-runs-${{ github.event.issue.number }}
+
+jobs:
+  check:
+    if: github.event.action != 'labeled' && contains(github.event.issue.labels.*.name, 'measured-run')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Decode, validate and compare with the predictions
+        run: python tools/community_runs.py check "$GITHUB_EVENT_PATH" > comment.md || true
+      - name: Reply on the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -F body=@comment.md > /dev/null
+
+  accept:
+    # Only people with triage access can add labels, so this is the maintainer's approval.
+    if: github.event.action == 'labeled' && github.event.label.name == 'accepted' && contains(github.event.issue.labels.*.name, 'measured-run')
+    runs-on: ubuntu-latest
+    concurrency:
+      group: community-runs-accept
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Add the runs to demo/community-runs.json
+        run: python tools/community_runs.py accept "$GITHUB_EVENT_PATH" | tee result.txt
+      - name: Commit
+        env:
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add demo/community-runs.json
+          git commit -m "Community runs: add measurements from #$NUMBER"
+          git push
+      - name: Thank and close
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -f body="Added to the community chart: $(cat result.txt). It's live after the next Pages deploy, in a minute or two." > /dev/null
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$NUMBER" -f state=closed > /dev/null

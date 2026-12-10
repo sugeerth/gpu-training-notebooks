@@ -1292,13 +1292,28 @@ PAGE = "https://sugeerth.github.io/gpu-training-notebooks/demo/will-it-train.htm
 blob = base64.urlsafe_b64encode(zlib.compress(json.dumps(PAYLOAD, separators=(",", ":")).encode(), 9)).decode().rstrip("=")
 LINK = f"{PAGE}#run={blob}"
 print(f"{len(ALL_RUNS)} runs -> a {len(LINK):,}-character link")
+# Share: a prefilled GitHub issue; a bot replies with the prediction errors, and accepted runs join the
+# page's community chart. Nothing leaves this machine unless you open it and press Submit.
+from urllib.parse import quote
+ISSUE = "https://github.com/sugeerth/gpu-training-notebooks/issues/new?template=measured-run.yml"
+SHARE = f"{ISSUE}&title={quote(f'Measured runs: {GPU_NAME} on {PLATFORM}')}&run={quote(LINK)}"
+if len(SHARE) > 8000:                 # too long for a URL: open the bare form and paste LINK into it
+    SHARE = ISSUE
 
 if not IN_NOTEBOOK:
     print("\nOpen this link to see your measurements on the page:\n")
     print(LINK)
     print("\n(or drop will_it_train_results.json onto https://sugeerth.github.io/gpu-training-notebooks/demo/will-it-train.html)")
+    if HAS_GPU:
+        print("\nPut them on the community chart (a GitHub issue, prefilled" + ("" if SHARE != ISSUE else "; paste the link above") + "):\n" + SHARE)
 else:
     from IPython.display import HTML, IFrame, display
+    paste = "" if SHARE != ISSUE else " (paste the link from the page into it)"
+    SHARE_HTML = ("" if not HAS_GPU else
+        f'<a href="{SHARE}" target="_blank" style="margin-left:8px;border:1px solid #0a6f78;color:#0a6f78;'
+        f'padding:9px 15px;border-radius:6px;text-decoration:none;font-weight:700">Share on the community chart</a>'
+        f'<div style="color:#4a585d;margin-top:10px;font-size:12px">Opens a prefilled GitHub issue{paste}. '
+        f'A bot replies with how far the predictions were from your GPU.</div>')
     display(HTML(f'''
 <div style="font-family:ui-monospace,monospace;padding:18px 20px;border:1px solid #cdd6d8;border-radius:8px;
             background:#f9fbfb;color:#12181b;max-width:780px">
@@ -1307,6 +1322,7 @@ else:
   its predictions: the perf ladder, the memory bar, the step timeline, the heatmaps and the parity chart.</div>
   <a href="{LINK}" target="_blank" style="background:#0a6f78;color:#fff;padding:10px 16px;border-radius:6px;
      text-decoration:none;font-weight:700">Open in Will it train? →</a>
+  {SHARE_HTML}
 </div>'''))
     display(IFrame(LINK, width="100%", height=1100))
 

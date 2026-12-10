@@ -35,6 +35,10 @@ Everything is sized for **Kaggle's free 2×T4** or **Colab's free T4**, with sma
   It's all free: *Run all* on a free Colab or Kaggle T4 (quick mode takes about 10 minutes; no restarts, no tokens,
   and progress survives a crash), or on your own GPU with
   `uv run https://raw.githubusercontent.com/sugeerth/gpu-training-notebooks/main/scripts/will_it_train_measure.py`.
+  **A free week** shows how far Kaggle, Studio Lab and Colab's free GPUs get your run: auto-tuned for each one,
+  laid out against their session limits, in tokens per week toward your goal. **Share** your measurements and they join
+  the **community chart**: everyone's runs, predicted vs measured, per GPU. It works through a GitHub issue and a bot
+  that validates the numbers, so no server and no keys.
 - [**The Serving Console**](https://sugeerth.github.io/gpu-training-notebooks/demo/serving-console.html)
   — the full model. KV pool, tensor-parallel width, decode throughput, TTFT and cost per million
   tokens, with **every step of the arithmetic shown**, plus a roofline chart and triage for pasted
@@ -43,7 +47,9 @@ Everything is sized for **Kaggle's free 2×T4** or **Colab's free T4**, with sma
 Each one claims to use the notebooks' equations, and CI enforces it: `tools/verify_console.py` and
 `tools/verify_will_it_train.py` run
 the notebook's Python and each page's JavaScript over thousands of configurations and requires them
-to agree, catalogs included.
+to agree, catalogs included. `tools/check_loaded_params.py` builds all 29 models from their configs on the
+meta device (no weights) and checks the catalog against what transformers actually instantiates: weights it
+never loads (MTP heads, KV-shared K/V) cost no memory, and LoRA targets match the harness.
 
 ## The learning path
 

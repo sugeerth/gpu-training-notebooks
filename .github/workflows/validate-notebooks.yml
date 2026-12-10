@@ -26,6 +26,8 @@ jobs:
         run: python tools/verify_console.py
       - name: Will-it-train must reproduce the measuring notebook's model
         run: python tools/verify_will_it_train.py
+      - name: Community submissions are decoded and validated safely
+        run: python tools/community_runs.py self-test
       - name: The measuring notebook and its script must be regenerated together
         run: python tools/make_will_it_train.py --check
 

@@ -1,0 +1,32 @@
+name: Share measured runs
+description: Put your Will it train? measurements on the page's community chart.
+title: "Measured runs: "
+labels: ["measured-run"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for measuring. A bot decodes your results within a minute and replies with how far the
+        page's predictions were from your GPU. A maintainer then adds them to the community chart.
+        Only what the notebook measured is kept: GPU name, platform, torch version, each run's settings
+        and its peak memory and speed. No account or machine details.
+  - type: textarea
+    id: run
+    attributes:
+      label: Results link
+      description: The link the notebook printed at the end (it contains `#run=`), or the contents of will_it_train_results.json.
+      placeholder: https://sugeerth.github.io/gpu-training-notebooks/demo/will-it-train.html#run=...
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything unusual? (optional)
+      description: Driver, a different library version, a run that crashed...
+  - type: checkboxes
+    id: real
+    attributes:
+      label: Measured on real hardware
+      options:
+        - label: I ran the notebook or script myself on this GPU; these aren't edited numbers.
+          required: true

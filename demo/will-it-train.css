@@ -222,3 +222,30 @@ footer { border-top:1px solid var(--line); padding-top:20px; margin-top:36px; fo
 .rl-key i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
 .cta .cli { margin:12px 0 0; font:11.5px var(--mono); color:var(--ink-3); line-height:1.9; }
 .cta .cli code { background:var(--line-soft); padding:1px 5px; border-radius:3px; color:var(--ink-2); word-break:break-all; }
+
+/* a free week */
+#free .lede { margin:0 0 12px; color:var(--ink-2); }
+#free .two > div { min-width:0; }
+#free svg { width:100%; height:auto; font:10.5px var(--mono); fill:var(--ink-3); }
+#free svg .ink { fill:var(--ink); }
+.free-row:hover rect:first-child { fill:var(--line-soft); }
+.free-goal { position:relative; margin:22px 0 14px; }
+.free-goal .stk { position:relative; display:flex; height:16px; background:var(--line-soft); border-radius:3px; }
+.free-goal .stk i { display:block; height:100%; }
+.free-goal .stk i:first-child { border-radius:3px 0 0 3px; }
+.free-goal .goal { position:absolute; top:-6px; bottom:-6px; width:2px; background:var(--ink); }
+.free-goal .goal b { position:absolute; bottom:100%; transform:translateX(-50%); white-space:nowrap; font:600 10.5px var(--mono); color:var(--ink); }
+table.free { width:100%; border-collapse:collapse; font-size:12.5px; }
+table.free th { text-align:left; font:600 10.5px var(--mono); color:var(--ink-3); text-transform:uppercase; letter-spacing:.04em; padding:4px 6px; border-bottom:1px solid var(--line); }
+table.free td { padding:6px; border-bottom:1px solid var(--line-soft); vertical-align:top; }
+table.free td small { display:block; color:var(--ink-3); font-size:10.5px; }
+table.free .sw { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:6px; }
+table.free .swap { color:var(--no); font-size:11px; }
+
+/* community */
+#community .lede { margin:0 0 12px; color:var(--ink-2); }
+#community .two > div { min-width:0; }
+#community h3 { font:600 10.5px var(--mono); letter-spacing:.06em; text-transform:uppercase; color:var(--ink-3); margin:0 0 6px; }
+#community svg { width:100%; height:auto; font:10.5px var(--mono); fill:var(--ink-3); }
+#community svg .ink { fill:var(--ink); }
+.share { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:10px 0 0; font-size:12px; color:var(--ink-3); }
