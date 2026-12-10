@@ -165,8 +165,12 @@ TRAIN_OPTIMIZERS = {
 SPEEDUPS = {"compile": 1.10, "fp8": 1.35, "eager": 0.80, "actOffload": 0.90, "optOffload": 0.60, "moe": 0.60}
 
 
+def loaded_params(m):   # MTP heads and KV-shared K/V are on disk, never instantiated
+    return m["total"] - m.get("dropped", 0)
+
+
 def text_params(m):
-    return m["total"] - m["extra"]
+    return loaded_params(m) - m["extra"]
 
 
 def matmul_params(m):
@@ -319,7 +323,7 @@ def train_fit(c):
             "gradHead": grad_head, "stepTemp": step_temp, "acts": acts, "logits": logits, "kvCache": kv_cache,
             "overhead": overhead, "fwdPeak": fwd_peak, "bwdPeak": bwd_peak, "stepPeak": step_peak,
             "genPeak": gen_peak, "allocated": allocated, "peakPhase": peak_phase, "total": total, "vram": vram,
-            "verdict": verdict, "trainable": trainable, "textParams": text, "totalParams": m["total"],
+            "verdict": verdict, "trainable": trainable, "textParams": text, "totalParams": loaded_params(m),
             "perTokLayer": per_tok_layer, "flopsPerToken": flops_per_token, "tokPerSec": tok_per_sec,
             "hours": hours, "genShare": sec_gen / sec_per_token, "globalBatch": c["mb"] * n, "fp8Used": fp8, "noBf16": not g["bf16"]}
 

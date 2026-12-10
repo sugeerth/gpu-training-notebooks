@@ -166,7 +166,8 @@ function syncControls() {
 function renderModelCard(m) {
   const parts = [["dense", m.dense_linear, "attention + MLP"], ["expert", m.expert_linear, `${m.experts} experts`],
     ["weights", m.embed + m.head, m.tied ? "embedding (tied)" : "embedding + head"], ["lookup", m.ple, "lookup tables"],
-    ["extra", m.extra, "vision / audio / MTP"], ["overhead", m.small, "norms, biases, routers"]].filter(p => p[1] > 0);
+    ["extra", m.extra, "vision / audio"], ["overhead", m.small, "norms, biases, routers"],
+    ["dropped", m.dropped || 0, "on disk, never loaded (MTP / KV-shared)"]].filter(p => p[1] > 0);
   const attn = m.linear_layers ? `${m.linear_layers}/${m.layers} linear-attention layers`
     : m.heads_slide ? `sliding ${m.window} + global` : `${m.layers} layers`;
   $("model-card").innerHTML = `
@@ -769,7 +770,7 @@ function renderNotes(r) {
   const opt = TRAIN_OPTIMIZERS[s.optim];
   notes.push(`<b>${esc(s.model)}</b> has ${big(m.total)} parameters, read tensor by tensor from its checkpoint:
     ${big(m.dense_linear)} in attention/MLP projections${m.experts ? `, ${big(m.expert_linear)} across ${m.experts} experts (top-${m.topk} active)` : ""},
-    ${big(m.embed + m.head)} embedding${m.tied ? " (tied)" : "/head"}${m.ple ? `, <b>${big(m.ple)} in per-layer / n-gram lookup tables</b> (memory, almost no FLOPs)` : ""}${m.extra ? `, ${big(m.extra)} of vision/audio/MTP weights carried frozen` : ""}.
+    ${big(m.embed + m.head)} embedding${m.tied ? " (tied)" : "/head"}${m.ple ? `, <b>${big(m.ple)} in per-layer / n-gram lookup tables</b> (memory, almost no FLOPs)` : ""}${m.extra ? `, ${big(m.extra)} of vision/audio weights carried frozen` : ""}${m.dropped ? `; <b>${big(m.dropped)} on disk are never loaded</b> (${m.family === "Gemma 4" ? "K/V of KV-shared layers" : "multi-token-prediction head"}), so they cost no memory` : ""}.
     A token multiplies through <b>${big(matmulParams(m))}</b> of them.`);
   notes.push(s.method === "full" || s.method === "galore"
     ? `Each trained parameter costs ${s.precision === "bf16" ? 2 : 4} bytes of weight + ${s.precision === "bf16" ? 2 : 4} of gradient + ${opt.state * (s.precision === "bf16" && s.optim !== "adamw8bit" && s.optim !== "adafactor" ? 0.5 : 1)} of ${opt.label} state${s.method === "galore" ? `. GaLore keeps the moments in a rank-${s.rank} projection and updates layer by layer, so only one block's gradient is alive` : ""}.`

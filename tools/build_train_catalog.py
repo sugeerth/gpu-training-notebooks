@@ -10,7 +10,10 @@ vision and audio towers. So nothing here is derived from a formula. For every mo
   2. reads the header of every safetensors shard with an HTTP range request. That's a few KB per
      shard, never the weights, and it gives the exact shape of every tensor;
   3. classifies every tensor (embedding, LM head, dense linear, expert linear, router/norm/bias,
-     vision/audio/MTP) and sums them;
+     vision/audio) and sums them. Tensors a checkpoint stores but transformers never builds are
+     kept apart as `dropped`: MTP heads (Qwen3.5+, GLM) and the K/V projections of Gemma 4's
+     KV-shared layers. They're on disk, never in GPU memory. tools/check_loaded_params.py checks
+     total - dropped against the model transformers actually instantiates, for every entry;
   4. records Hugging Face's own reported parameter count, so CI can check the census adds up.
 
 Output: demo/train-models.json (read by the notebook) and demo/train-models.js (read by the page).
@@ -77,7 +80,10 @@ MODELS = [
 
 FLOAT_DTYPES = {"BF16", "F16", "F32", "F64"}
 EXTRA_PARTS = ("vision", "visual", "audio", "image", "multi_modal", "mm_projector", "embed_vision",
-               "embed_audio", "patch_embed", "speech", "mtp")
+               "embed_audio", "patch_embed", "speech")
+# stored in the checkpoint, never instantiated by transformers (so never on the GPU)
+DROPPED_PARTS = ("mtp",)
+KV_SHARED_DROPPED = ("self_attn.k_proj.", "self_attn.v_proj.", "self_attn.k_norm.")
 
 
 def _ctx():
@@ -120,8 +126,9 @@ def census(repo: str, cfg: dict) -> dict:
     n_exp = t.get("num_experts") or t.get("num_local_experts") or t.get("n_routed_experts") or 0
     topk = t.get("num_experts_per_tok") or t.get("top_k_experts") or t.get("experts_per_token") or 0
 
-    acc = dict(total=0, embed=0, ple=0, head=0, extra=0, dense_linear=0, expert_linear=0, small=0,
-               lora_io_dense=0, lora_io_expert=0)
+    acc = dict(total=0, embed=0, ple=0, head=0, extra=0, dropped=0, dense_linear=0, expert_linear=0,
+               small=0, lora_io_dense=0, lora_io_expert=0)
+    kv_shared_from = n_layers - (t.get("num_kv_shared_layers") or 0)
     dtypes = set()
     head_shape = None
     for h in headers:
@@ -136,9 +143,12 @@ def census(repo: str, cfg: dict) -> dict:
             low = name.lower()
             m = re.search(r"\blayers\.(\d+)\.", name)
             layer = int(m.group(1)) if m else None
-            if any(p in low for p in EXTRA_PARTS) or (layer is not None and layer >= n_layers
-                                                       and "layers." in name):
-                acc["extra"] += numel            # other modalities, MTP heads: carried, frozen
+            if any(p in low for p in EXTRA_PARTS):
+                acc["extra"] += numel            # other modalities: carried, frozen
+                continue
+            if any(p in low for p in DROPPED_PARTS) or (layer is not None and "layers." in name and (
+                    layer >= n_layers or (layer >= kv_shared_from and any(p in low for p in KV_SHARED_DROPPED)))):
+                acc["dropped"] += numel          # MTP heads, KV-shared K/V: on disk, never loaded
                 continue
             if dt not in FLOAT_DTYPES and numel <= 4096:
                 acc["small"] += numel            # integer index buffers (e.g. n-gram embedding tables)

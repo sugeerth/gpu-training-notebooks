@@ -118,7 +118,7 @@ def build_cases(gpus: list[str], models: list[str], quick: bool) -> list[dict]:
 def check_anchors(ns: dict, models: dict) -> list[str]:
     problems = []
     for name, m in models.items():
-        parts = sum(m[k] for k in ("embed", "ple", "head", "extra", "dense_linear", "expert_linear", "small"))
+        parts = sum(m[k] for k in ("embed", "ple", "head", "extra", "dropped", "dense_linear", "expert_linear", "small"))
         if parts != m["total"]:
             problems.append(f"{name}: tensor classes add up to {parts:,}, total says {m['total']:,}")
         if abs(m["total"] - m["hf_total"]) > 1e-6 * m["hf_total"]:
