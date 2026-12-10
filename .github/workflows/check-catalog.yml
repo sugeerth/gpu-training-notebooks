@@ -1,0 +1,32 @@
+name: Catalog vs transformers
+
+# The page's weight and LoRA numbers come from safetensors headers. This builds every catalog model on
+# the meta device from config.json alone (no weights, a few KB each) and checks the catalog matches what
+# transformers actually instantiates. Weekly too, so a transformers release that changes a model shows up.
+on:
+  push:
+    branches: ["**"]
+    paths: ["demo/train-models.json", "tools/check_loaded_params.py", "tools/build_train_catalog.py",
+            "tools/make_will_it_train.py", ".github/workflows/check-catalog.yml"]
+  pull_request:
+    paths: ["demo/train-models.json", "tools/check_loaded_params.py", "tools/build_train_catalog.py",
+            "tools/make_will_it_train.py", ".github/workflows/check-catalog.yml"]
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  loaded:
+    name: Loaded parameters and LoRA targets, every model
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU torch and transformers
+        run: |
+          pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet "transformers>=5.0" accelerate
+      - name: Every model, on the meta device
+        run: python tools/check_loaded_params.py

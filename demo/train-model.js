@@ -86,7 +86,9 @@ const TRAIN_OPTIMIZERS = {
 const SPEEDUPS = {compile: 1.10, fp8: 1.35, eager: 0.80, actOffload: 0.90, optOffload: 0.60, moe: 0.60};  // ASSUMED
 
 function lookupParams(m) { return m.embed + m.ple; }
-function textParams(m) { return m.total - m.extra; }
+// tensors the checkpoint stores but transformers never builds (MTP heads, KV-shared K/V) are not on the GPU
+function loadedParams(m) { return m.total - (m.dropped || 0); }
+function textParams(m) { return loadedParams(m) - m.extra; }
 function matmulParams(m) {   // multiplies per token: blocks, active experts, LM head
   return m.dense_linear + (m.experts ? m.expert_linear * m.topk / m.experts : 0) + m.vocab * m.hidden;
 }
@@ -119,7 +121,7 @@ function trainFit(c) {
   const sBytes = opt.state * (pure && c.optim !== "adamw8bit" && c.optim !== "adafactor" ? 0.5 : 1);
 
   let weights, grads, optim, ref = 0, casts = 0, gradHead = 0;
-  const frozenExtra = 2 * m.extra;                   // vision / audio / MTP towers ride along frozen
+  const frozenExtra = 2 * m.extra;                   // vision / audio towers ride along frozen
   if (c.method === "full") {
     weights = wBytes * text + frozenExtra;
     grads = gBytes * text;
@@ -229,7 +231,7 @@ function trainFit(c) {
 
   return {sleepBytes: sleep, weights, grads, optim, ref: frozen, critic, rolloutCopy, casts, gradHead, stepTemp, acts, logits, kvCache, overhead,
           fwdPeak, bwdPeak, stepPeak, genPeak, allocated, peakPhase, total, vram, verdict,
-          trainable, textParams: text, totalParams: m.total, perTokLayer, flopsPerToken,
+          trainable, textParams: text, totalParams: loadedParams(m), perTokLayer, flopsPerToken,
           tokPerSec, hours, genShare: secGen / secPerToken, globalBatch: c.mb * n, fp8Used: fp8, noBf16: !g.bf16};
 }
 
