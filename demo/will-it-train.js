@@ -697,8 +697,8 @@ function renderMeasured(cur) {
       gives you a link that opens this page with the measurements drawn on top.</p>
       <div class="btns"><a class="btn primary" href="${COLAB}" target="_blank" rel="noopener">▶ Open in Colab</a>
       <a class="btn" href="${KAGGLE}" target="_blank" rel="noopener">▶ Open in Kaggle</a></div>
-      <p class="cli">No notebook needed: <code>uv run ${SCRIPT}</code> on any GPU box,
-      <code>hf jobs uv run --flavor t4-small ${SCRIPT}</code>, or <code>modal run scripts/modal_will_it_train.py --gpu H100</code>.</p></div>`;
+      <p class="cli">Free, about 10 minutes on a T4, no tokens, and nothing to restart. On your own GPU instead:
+      <code>uv run ${SCRIPT}</code></p></div>`;
     return;
   }
   const rows = measured.runs.map(run => {

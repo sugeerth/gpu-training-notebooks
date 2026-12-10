@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generate Will_It_Train_Measured.ipynb and scripts/will_it_train_measure.py from one source.
 
-The notebook (Colab, Kaggle, Studio Lab, Paperspace) and the script (uv, Modal, HF Jobs, any
-GPU box) run the same code cells, so they can't drift. Edit this file, then:
+The notebook (free Colab, Kaggle, Studio Lab) and the script (`uv run` on your own GPU) run the
+same code cells, so they can't drift. Edit this file, then:
 
     python tools/make_will_it_train.py           # rewrite both
     python tools/make_will_it_train.py --check   # CI: fail if either is stale
@@ -28,6 +28,10 @@ if os.path.exists(OUT):
 cells = []
 def md(s): cells.append({"cell_type": "markdown", "metadata": {}, "source": s.strip("\n")})
 def code(s): cells.append({"cell_type": "code", "metadata": {}, "execution_count": None, "outputs": [], "source": s.strip("\n")})
+def figure(s):
+    # A chart that fails prints a note; it never stops Run all before the results link.
+    body = "\n".join(("    " + l) if l.strip() else l for l in s.strip("\n").split("\n"))
+    code("try:\n" + body + "\nexcept Exception as _e:\n    print(f\"(chart skipped: {type(_e).__name__}: {_e})\")")
 
 md(nav)
 
@@ -57,26 +61,35 @@ It runs three things:
    the memory bar, the step timeline, the ladder, the heatmaps and a predicted-vs-measured scatter. The page
    also replaces its assumed GPU utilization with the one you measured.
 
-| Where | GPU | How |
-|---|---|---|
-| **Colab** | free T4 (16 GB) | *Runtime → Change runtime type → T4 GPU*, then *Run all* |
-| **Kaggle** | free 2× T4 (uses one) or P100 | *Settings → Accelerator → GPU T4 ×2*, *Internet → on*, then *Run all* |
-| **SageMaker Studio Lab** | free T4 | open with the badge, pick a GPU runtime |
-| **Paperspace Gradient** | free-tier M4000 / paid A100 | open with the badge |
-| **Any GPU machine** | anything with CUDA | `uv run https://raw.githubusercontent.com/sugeerth/gpu-training-notebooks/main/scripts/will_it_train_measure.py` |
-| **Hugging Face Jobs** | t4-small … h100 | `hf jobs uv run --flavor t4-small <that URL>`. The link to your results is printed in the job's logs |
-| **Modal** | T4 … B200 | `modal run scripts/modal_will_it_train.py --gpu T4` |
+**Everything here is free.** No account keys, no tokens, no paid GPUs: every model it downloads is public.
 
-The script version is generated from this notebook's own cells, so every route runs the same code. It takes
-`--quick` (a 10-minute subset), `--no-ladder`, `--no-suite` and `--no-rl`. A full run takes about 30 minutes on a
-T4, mostly downloading models. A 40 GB or larger card adds 7B to 9B models. Without a GPU, the notebook
-still draws the predictions and skips the measurements.
+| Where | GPU (free) | Steps |
+|---|---|---|
+| **Colab** | T4, 16 GB | 1. *Runtime → Change runtime type → T4 GPU*  2. *Runtime → Run all* |
+| **Kaggle** | 2× T4 (uses one) | 1. *Settings → Accelerator → GPU T4 ×2*  2. *Settings → Internet → on*  3. *Run all* |
+| **SageMaker Studio Lab** | T4 | open with the badge, start a GPU runtime, *Run all* |
+| **Your own GPU** | anything with CUDA | `uv run https://raw.githubusercontent.com/sugeerth/gpu-training-notebooks/main/scripts/will_it_train_measure.py` |
+
+**Quick** mode (the default) takes about 10 minutes on a T4. **Full** takes about 30. Either way:
+
+* **Nothing to restart.** The install doesn't touch the runtime's PyTorch, so *Run all* goes straight through.
+* **Nothing is lost.** Every finished run is saved to `will_it_train_progress.json`. If the runtime crashes or
+  you stop it, *Run all* again picks up where it stopped.
+* **No dead ends.** A model that won't load is skipped, an out-of-memory error is recorded as a result, and a
+  chart that fails prints a note instead of stopping the notebook. The link to your results always arrives.
+* **No GPU?** It still runs: you get the predictions and charts, and nothing is measured.
+""")
+
+md("## 0 · One choice\n\n**Quick** (about 10 minutes on a free T4) or **full** (about 30). Then *Runtime → Run all*.")
+code(r"""
+MODE = "quick"  # @param ["quick", "full"]
 """)
 
 md("## 1 · Setup")
 code(r"""
-%pip -q install -U "transformers>=4.57" "peft>=0.17" "bitsandbytes>=0.46" accelerate
-%pip -q install liger-kernel 2>/dev/null || echo "liger-kernel unavailable: a chunked cross-entropy is used instead"
+# Upgrades only the libraries this needs. The runtime's own PyTorch is kept, so no restart is needed.
+%pip -q install -U "transformers>=4.57" "peft>=0.17" "bitsandbytes>=0.46" "accelerate>=1.0"
+%pip -q install --no-deps liger-kernel   # optional fast fused loss; a plain-PyTorch fallback is built in
 """)
 code(r"""
 import gc, json, math, os, sys, time, zlib, base64, datetime, urllib.request
@@ -93,8 +106,6 @@ def detect_platform():
         return "Colab"
     if env.get("KAGGLE_KERNEL_RUN_TYPE"):
         return "Kaggle"
-    if any(k.startswith("MODAL_") for k in env):
-        return "Modal"
     if any(k.startswith("PAPERSPACE") for k in env):
         return "Paperspace"
     if any(k.startswith("LIGHTNING_") for k in env):
@@ -113,7 +124,8 @@ try:
 except ImportError:
     IN_NOTEBOOK = False
 # What to run. The script version sets these from --quick / --no-ladder / --no-suite / --no-rl.
-QUICK = globals().get("QUICK", False)          # a ~10-minute subset
+MODE = globals().get("MODE", "quick")          # set in section 0 (or --full for the script)
+QUICK = MODE != "full"
 RUN_LADDER = globals().get("RUN_LADDER", True)
 RUN_SUITE = globals().get("RUN_SUITE", True)
 RUN_RL = globals().get("RUN_RL", True)
@@ -154,8 +166,11 @@ local = next((p for p in (Path("demo/train-models.json"), Path("../demo/train-mo
 if local:
     CATALOG = json.loads(local.read_text())
 else:
-    with urllib.request.urlopen(CATALOG_URL, timeout=30) as f:
-        CATALOG = json.load(f)
+    try:
+        with urllib.request.urlopen(CATALOG_URL, timeout=30) as f:
+            CATALOG = json.load(f)
+    except OSError as e:
+        raise SystemExit(f"Can't reach GitHub ({e}). On Kaggle: Settings -> Internet -> on, then Run all.")
 TRAIN_MODELS = CATALOG["models"]
 print(f"{len(TRAIN_MODELS)} models, catalog of {CATALOG['generated']} ({'local' if local else 'GitHub'})\n")
 print(f"{'model':<20}{'total':>9}{'active':>9}  {'lookup':>7}  {'towers':>7}  family")
@@ -556,12 +571,17 @@ def _lora_targets(model):
 
 
 def _from_pretrained(hf_id, **kw):
-    from transformers import AutoModelForCausalLM
-    try:
-        return AutoModelForCausalLM.from_pretrained(hf_id, **kw)
-    except (ValueError, KeyError):
-        from transformers import AutoModelForImageTextToText   # multimodal checkpoints (Gemma 4, Qwen3.5)
-        return AutoModelForImageTextToText.from_pretrained(hf_id, **kw)
+    # Multimodal checkpoints (Qwen3.5, Gemma 4, Ministral 3) load whole, towers included, as the page counts
+    # them; a text-only class would silently drop the vision weights.
+    from transformers import AutoConfig, AutoModelForCausalLM
+    conf = AutoConfig.from_pretrained(hf_id)
+    if getattr(conf, "vision_config", None) is not None or getattr(conf, "audio_config", None) is not None:
+        try:
+            from transformers import AutoModelForImageTextToText
+            return AutoModelForImageTextToText.from_pretrained(hf_id, **kw)
+        except (ValueError, KeyError):
+            pass
+    return AutoModelForCausalLM.from_pretrained(hf_id, **kw)
 
 
 def _load(c):
@@ -884,6 +904,30 @@ def measure(c, timed_steps=3):
     return out
 
 
+# ---- progress survives a crash or a restart: Run all continues where it stopped ----
+PROGRESS = Path("will_it_train_progress.json")
+
+
+def load_progress():
+    try:
+        d = json.loads(PROGRESS.read_text())
+        return d if d.get("gpu") == GPU_NAME else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_progress(**kw):
+    d = load_progress()
+    d.update(kw, gpu=GPU_NAME)
+    PROGRESS.write_text(json.dumps(d))
+
+
+def cuda_poisoned(err):
+    # After these, every later CUDA call fails too: only a restart helps
+    return any(t in err for t in ("illegal memory access", "device-side assert", "CUDA error: unspecified launch",
+                                  "CUBLAS_STATUS_EXECUTION_FAILED"))
+
+
 if HAS_GPU:
     free, total = torch.cuda.mem_get_info(0)
     CONTEXT_MB = round((total - free - torch.cuda.memory_reserved()) / MB)
@@ -943,12 +987,16 @@ for name, c in ladder_configs(LADDER_CANDIDATES[0]):
     print(f"  {name:<12}{p['total']/1e9:>7.1f} GB  {p['verdict']:<6}{p['tokPerSec']:>9,.0f} tok/s (predicted)")
 """)
 code(r"""
-LADDER = None
-if HAS_GPU and RUN_LADDER:
+LADDER = load_progress().get("ladder") if HAS_GPU else None
+if LADDER:
+    print(f"ladder: resumed from {PROGRESS} ({LADDER['model']} {LADDER['method']})")
+elif HAS_GPU and RUN_LADDER:
     for base in LADDER_CANDIDATES:
         steps, runs, broke = [], [], None
         print(f"\nladder on {base['model']} {base['method']}, {base['mb']}x{base['seq']}")
         for name, c in ladder_configs(base):
+            if name == "compile" and QUICK:
+                continue                                         # compiling takes minutes: full mode only
             if name == "packing" and runs and not runs[-1].get("oom") and "error" not in runs[-1]:
                 prev = runs[-1]                                    # same GPU work, no padding
                 res = json.loads(json.dumps(prev)); res["cfg"]["packing"] = 1
@@ -970,6 +1018,7 @@ if HAS_GPU and RUN_LADDER:
             continue
         LADDER = {"model": base["model"], "method": base["method"], "rank": base["rank"],
                   "cfg": runs[-1]["cfg"] if runs else None, "steps": steps, "runs": runs}
+        save_progress(ladder=LADDER)
         break
 else:
     print("No GPU (or --no-ladder): the ladder is predicted only (above).")
@@ -1059,12 +1108,15 @@ for c in SUITE:
     print(f"  {c['why']:<16}{tag(c):<52}{p['total']/1e9:>7.1f} GB  {p['verdict']}")
 """)
 
-md("## 7 · Run it\n\nAbout 20 minutes on a T4, mostly downloading weights. Re-running the cell picks up where it stopped.")
+md("## 7 · Run it\n\nQuick mode takes about 10 minutes on a T4, mostly downloading weights. Every run is saved as it finishes, so re-running picks up where it stopped.")
 code(r"""
 try:
     RESULTS
 except NameError:
-    RESULTS, SKIPPED = [], []
+    _p = load_progress()
+    RESULTS, SKIPPED = _p.get("results", []), _p.get("skipped", [])
+    if RESULTS or SKIPPED:
+        print(f"resumed {len(RESULTS)} finished runs from {PROGRESS}")
 done = {json.dumps(r["cfg"], sort_keys=True) for r in RESULTS} | {json.dumps(s["cfg"], sort_keys=True) for s in SKIPPED}
 broken_models = {s["cfg"]["model"] for s in SKIPPED}
 
@@ -1078,12 +1130,18 @@ if HAS_GPU:
         p = train_fit(c)
         t0 = time.time()
         res = measure(c)
+        if "error" in res and cuda_poisoned(res["error"]):
+            print(f"\nThe GPU hit an unrecoverable CUDA error on {tag(c)}. Everything so far is saved.\n"
+                  "Restart the runtime (Runtime -> Restart session), then Run all: it continues from here.")
+            SKIPPED.append(res); save_progress(results=RESULTS, skipped=SKIPPED)
+            break
         if "error" in res:
             SKIPPED.append(res); broken_models.add(c["model"])
             got = "skipped: " + res["error"][:70]
         else:
             RESULTS.append(res)
             got = "OOM" if res["oom"] else f"{res['meas']['peak']/1000:5.2f} GB, {res['meas']['tok_s']:>8,.0f} tok/s"
+        save_progress(results=RESULTS, skipped=SKIPPED)
         print(f"[{i:2}/{len(SUITE)}] {tag(c):<50} pred {p['allocated']/1e9:5.2f} GB -> {got}  ({time.time()-t0:.0f}s)")
 else:
     print("No GPU: skipping measurement. The charts below show predictions only.")
@@ -1156,6 +1214,9 @@ def peak_parts(p):
 
 USABLE = (VRAM_GB if HAS_GPU else TRAIN_GPUS[GPU_KEY]["vram"]) - (CONTEXT_MB / 1000 if HAS_GPU else CUDA_CONTEXT_GB)
 
+"""
+)
+figure(r"""
 # ---- Figure 1: the perf ladder ------------------------------------------------------------------------
 base = cfg(**LADDER["cfg"]) if LADDER and LADDER["cfg"] else LADDER_CANDIDATES[0]
 rungs = ladder_configs(dict(base, **{k: base[k] for k in ("model", "method", "seq", "mb")}))
@@ -1201,7 +1262,7 @@ if LADDER and LADDER["steps"][0] and LADDER["steps"][-1] and not LADDER["steps"]
         first = next(i for i, s in enumerate(LADDER["steps"]) if s and not s["oom"])
         print(f"measured: the naive loop runs out of memory; it first fits after '{RUNGS[first][0]}'")
 """)
-code(r"""
+figure(r"""
 # ---- Figure 2: every run, predicted composition at the peak, measured peak on top --------------------
 rows = ALL_RUNS if ALL_RUNS else [{"cfg": {k: c[k] for k in CFG_KEYS}, "oom": None} for c in SUITE]
 fig, ax = plt.subplots(figsize=(12, 0.36 * len(rows) + 1.8))
@@ -1226,7 +1287,7 @@ handles += [Line2D([], [], marker="D", color=MEAS, ls="", label="measured peak")
 ax.legend(handles=handles, ncol=5, loc="upper center", bbox_to_anchor=(0.5, -0.04 - 1.2 / len(rows)), frameon=False)
 plt.tight_layout(); plt.show()
 """)
-code(r"""
+figure(r"""
 # ---- Figure 3: parity. Is the model calibrated? -----------------------------------------------------
 ok = [r for r in ALL_RUNS if r.get("oom") is False]
 if ok:
@@ -1255,7 +1316,7 @@ if ok:
 else:
     print("No measurements yet. Run sections 5-7 on a GPU.")
 """)
-code(r"""
+figure(r"""
 # ---- Figure 4: inside one step. The measured trace over the predicted stacked area -------------------
 traced = [r for r in ALL_RUNS if r.get("oom") is False and r.get("timeline")]
 pick, seen = [], set()
@@ -1288,7 +1349,7 @@ if pick:
                ncol=8, loc="lower center", frameon=False, bbox_to_anchor=(0.5, -0.02))
     plt.tight_layout(rect=(0, 0.04, 1, 0.97)); plt.show()
 """)
-code(r"""
+figure(r"""
 # ---- Figure 5: throughput. What utilization does this GPU actually reach? ----------------------------
 ok = [r for r in ALL_RUNS if r.get("oom") is False and r["meas"]["tok_s"] > 0]
 if ok:
@@ -1308,7 +1369,7 @@ if ok:
     plt.tight_layout(); plt.show()
     print("Load these results into the page and it switches to the measured utilization for this GPU.")
 """)
-code(r"""
+figure(r"""
 # ---- Figure 6: does it know where the edge is? ------------------------------------------------------
 judged = [r for r in ALL_RUNS if r.get("oom") is not None]
 if judged:
@@ -1333,7 +1394,7 @@ if SKIPPED:
         print(f"  {s['cfg']['model']:<18}{s['error'][:100]}")
 """)
 
-code(r"""
+figure(r"""
 # ---- Figure 7: online RL. Where does a GRPO step's time go? ------------------------------------------
 rl = [r for r in ALL_RUNS if r.get("oom") is False and "gen_s" in r["meas"]]
 if rl:
@@ -1431,25 +1492,25 @@ SCRIPT_HEAD = '''# /// script
 
 GENERATED by tools/make_will_it_train.py from the notebook's own cells. Don't edit by hand.
 
-Measures training memory and speed on whatever GPU this runs on (the perf ladder, ~30
-configurations and online RL), then prints a link that opens
+Measures training memory and speed on whatever GPU this runs on (the perf ladder, the suite
+and online RL), then prints a link that opens
 https://sugeerth.github.io/gpu-training-notebooks/demo/will-it-train.html with the
-measurements drawn over the predictions. Run it anywhere:
+measurements drawn over the predictions. On any machine with a CUDA GPU:
 
-    uv run will_it_train_measure.py [--quick] [--no-ladder] [--no-suite] [--no-rl]
-    hf jobs uv run --flavor t4-small https://raw.githubusercontent.com/sugeerth/gpu-training-notebooks/main/scripts/will_it_train_measure.py
-    modal run scripts/modal_will_it_train.py --gpu T4
+    uv run https://raw.githubusercontent.com/sugeerth/gpu-training-notebooks/main/scripts/will_it_train_measure.py
+    uv run will_it_train_measure.py --full        # the ~30-minute suite instead of the ~10-minute one
 """
 import argparse as _argparse
 
 _ap = _argparse.ArgumentParser(description="Measure training memory and speed, then project it onto the page.")
-_ap.add_argument("--quick", action="store_true", help="a ~10-minute subset")
+_ap.add_argument("--full", action="store_true", help="the ~30-minute suite (default: the ~10-minute quick one)")
 _ap.add_argument("--no-ladder", action="store_true")
 _ap.add_argument("--no-suite", action="store_true")
 _ap.add_argument("--no-rl", action="store_true")
 _ap.add_argument("--platform", help="label for the results (auto-detected otherwise)")
 _a = _ap.parse_args()
-QUICK, RUN_LADDER, RUN_SUITE, RUN_RL = _a.quick, not _a.no_ladder, not _a.no_suite, not _a.no_rl
+MODE = "full" if _a.full else "quick"
+RUN_LADDER, RUN_SUITE, RUN_RL = not _a.no_ladder, not _a.no_suite, not _a.no_rl
 if _a.platform:
     import os as _os
     _os.environ["WIT_PLATFORM"] = _a.platform
@@ -1461,7 +1522,8 @@ def script_body():
     for cell in cells:
         if cell["cell_type"] != "code":
             continue
-        lines = [l for l in cell["source"].split("\n") if not l.lstrip().startswith(("%", "!"))]
+        lines = [l for l in cell["source"].split("\n")
+                 if not l.lstrip().startswith(("%", "!")) and "# @param" not in l]   # the script takes --full
         if any(l.strip() for l in lines):
             out.append("\n".join(lines))
     return "\n\n\n".join(out) + "\n"
