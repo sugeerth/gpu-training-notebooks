@@ -79,8 +79,9 @@ def check(name, m):
         problems.append(f"loads {loaded:,} parameters, catalog says {want:,} ({(loaded - want) / want:+.3%})")
     if io != m["lora_io_dense"]:
         problems.append(f"LoRA targets {io:,} in+out wide, catalog says {m['lora_io_dense']:,}")
-    print(f"  {'ok ' if not problems else 'BAD'} {name:<18} {type(model).__name__:<38} loaded {loaded / 1e9:7.3f}B"
-          f"{f'  ({m['dropped'] / 1e6:,.0f}M on disk, never loaded)' if m.get('dropped') else ''}", flush=True)
+    note = f"  ({m['dropped'] / 1e6:,.0f}M on disk, never loaded)" if m.get("dropped") else ""
+    print(f"  {'ok ' if not problems else 'BAD'} {name:<18} {type(model).__name__:<38} loaded {loaded / 1e9:7.3f}B{note}",
+          flush=True)
     for p in problems:
         print(f"      {p}")
     del model
