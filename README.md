@@ -1,6 +1,6 @@
 # GPU Training Notebooks
 
-Train an LLM, then actually serve it — for free. **45 self-contained notebooks** covering the full
+Train an LLM, then actually serve it — for free. **46 self-contained notebooks** covering the full
 lifecycle: distributed fine-tuning, DPO/GRPO alignment, LLM-as-judge evaluation, multimodal
 training, and a complete **23-notebook serving track** (vLLM, quantization, speculative decoding,
 observability, capacity planning, structured output, multi-LoRA, long context, MoE, RAG/agents,
@@ -67,6 +67,7 @@ never loads (MTP heads, KV-shared K/V) cost no memory, and LoRA targets match th
 |---|---|---|
 | [LoRA_QLoRA_FineTuning](LoRA_QLoRA_FineTuning.ipynb) | LoRA vs QLoRA vs full fine-tuning, side by side | Kaggle 2×T4 |
 | [**Will_It_Train_Measured**](Will_It_Train_Measured.ipynb) | Measure the perf ladder (naive → SDPA → fused CE → checkpointing → 8-bit Adam → packing → compile) and ~25 runs across current models on a real GPU, then **see them overlaid on the [Will it train?](https://sugeerth.github.io/gpu-training-notebooks/demo/will-it-train.html) page** | Colab T4 · Kaggle 2×T4 |
+| [**Will_It_Train_Run**](Will_It_Train_Run.ipynb) | **Train the setup you picked on the page, for real**: paste its one-line config, *Run all*. TRL SFT / DPO / SimPO / KTO / GRPO / DAPO / RLOO with every page knob mapped to its TRL argument, checkpoints timed from the predicted speed, and automatic resume across free sessions (Drive on Colab, saved output on Kaggle) | Colab T4 · Kaggle 2×T4 |
 | [Modern_Full_FineTuning_PostTraining](Modern_Full_FineTuning_PostTraining.ipynb) | Full-weight fine-tuning with the modern post-training stack | Kaggle 2×T4 |
 | [Distributed_Training_DeepSpeed](Distributed_Training_DeepSpeed.ipynb) | DPO + LoRA accelerated by DeepSpeed and Ray | Kaggle 2×T4 |
 | [Free_Distributed_SFT_DPO](Free_Distributed_SFT_DPO.ipynb) | The SFT → DPO pipeline entirely on free GPUs | Kaggle 2×T4 |

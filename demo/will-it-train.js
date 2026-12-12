@@ -18,6 +18,9 @@ const NAIVE = {flash: 0, liger: 0, ckpt: 0, optim: "adamw", packing: 0, compile:
 const COLAB = "https://colab.research.google.com/github/sugeerth/gpu-training-notebooks/blob/main/Will_It_Train_Measured.ipynb";
 const KAGGLE = "https://kaggle.com/kernels/welcome?src=https://github.com/sugeerth/gpu-training-notebooks/blob/main/Will_It_Train_Measured.ipynb";
 const SCRIPT = "https://raw.githubusercontent.com/sugeerth/gpu-training-notebooks/main/scripts/will_it_train_measure.py";
+const RUN_NB = "https://colab.research.google.com/github/sugeerth/gpu-training-notebooks/blob/main/Will_It_Train_Run.ipynb";
+const RUN_KAGGLE = "https://kaggle.com/kernels/welcome?src=https://github.com/sugeerth/gpu-training-notebooks/blob/main/Will_It_Train_Run.ipynb";
+const RUN_SCRIPT = "https://raw.githubusercontent.com/sugeerth/gpu-training-notebooks/main/scripts/will_it_train_run.py";
 const ADAPTER = {lora: 1, dora: 1, qlora: 1};
 const ISSUE = "https://github.com/sugeerth/gpu-training-notebooks/issues/new?template=measured-run.yml";
 function shareUrl() {        // a prefilled issue when the link fits in a URL, else the bare form (link is copied)
@@ -477,6 +480,45 @@ function renderFree() {
          (${Math.ceil(state.tokens / one.perSession)} session${Math.ceil(state.tokens / one.perSession) > 1 ? "s" : ""}).`
       : `Your ${big(state.tokens)} tokens take <b>${fmt(weeks, weeks < 10 ? 1 : 0)} weeks</b> using all of them, ${fmt(state.tokens / one.perWeek, weeks < 10 ? 1 : 0)} on ${esc(one.t.label)} alone.`)
       + ` Sessions end, so save a checkpoint every session and resume.`;
+}
+
+/* ====================================================================== train this setup */
+function runCfg(s, r) {      // the one line scripts/will_it_train_run.py reads; RL keys only for online RL
+  const keys = ["model", "method", "objective", "seq", "mb", "n", "shard", "gpu", "precision", "optim", "flash", "liger",
+    "ckpt", "packing", "compile", "actOffload", "optOffload", "tokens"];
+  if (ADAPTER[s.method]) keys.push("rank", "loraExperts");
+  if (TRAIN_OBJECTIVES[s.objective].gen) keys.push("group", "rollout", "genChunks", "rlSleep");
+  const c = Object.fromEntries(keys.map(k => [k, s[k]]));
+  if (r.verdict !== "no") Object.assign(c, {pred_gb: +(r.total / 1e9).toFixed(2), pred_tok_s: Math.round(r.tokPerSec)});
+  return JSON.stringify(c);
+}
+function renderRun(r) {
+  const line = runCfg(state, r), m = TRAIN_MODELS[state.model];
+  const cli = `uv run ${RUN_SCRIPT} --cfg '${line}'`;
+  const warn = [];
+  if (r.verdict === "no") warn.push(`This setup doesn't fit a ${state.gpu}: it would run out of memory. Apply the auto-tuner or a fix above first.`);
+  if (state.objective === "ppo") warn.push("PPO isn't in TRL any more: the runner trains RLOO, the closest critic-free algorithm.");
+  if (m.linear_layers && state.packing && state.objective === "sft")
+    warn.push(`${esc(m.family)} has linear-attention layers: packing needs the <code>causal-conv1d</code> kernel, otherwise the runner pads (slower than predicted).`);
+  if (state.precision === "fp8") warn.push("FP8 isn't wired up in TRL: the runner trains in mixed precision.");
+  $("run-body").innerHTML = `
+    <div class="runline"><code id="run-cfg">${esc(line)}</code><button type="button" class="btn" data-copy="cfg">copy</button></div>
+    ${warn.length ? `<ul class="run-warn">${warn.map(w => `<li>${w}</li>`).join("")}</ul>` : ""}
+    <div class="run-ways">
+      <div><b>Colab or Kaggle</b><span>open the runner, paste the line into <code>CFG</code>, Run all</span>
+        <div class="btns"><a class="btn primary" href="${RUN_NB}" target="_blank" rel="noopener">▶ Open in Colab</a>
+        <a class="btn" href="${RUN_KAGGLE}" target="_blank" rel="noopener">▶ Kaggle</a></div></div>
+      <div><b>Your GPU</b><span>one command, dependencies included</span>
+        <div class="runline small"><code>${esc(cli)}</code><button type="button" class="btn" data-copy="cli">copy</button></div></div>
+    </div>
+    <p class="rl-sum">It prints how every knob maps to a TRL argument and what TRL can't do, checkpoints about every 20
+      minutes of the predicted ${r.verdict !== "no" ? fmt(r.tokPerSec, 0) + " tok/s" : "speed"}, and resumes by itself next session.
+      At the end it compares the real peak and speed with this page.</p>`;
+  $("run-body").querySelectorAll("[data-copy]").forEach(b => b.addEventListener("click", () => {
+    const text = b.dataset.copy === "cfg" ? line : cli;
+    try { navigator.clipboard.writeText(text); b.textContent = "copied"; } catch (e) { b.textContent = "select it"; }
+    setTimeout(() => { b.textContent = "copy"; }, 1500);
+  }));
 }
 
 /* ====================================================================== online RL */
@@ -969,6 +1011,7 @@ function render() {
   renderTune();
   renderRL();
   renderFree();
+  renderRun(r);
   renderTimeline(state, r, run && !run.oom ? run : null);
   renderFrontier();
   renderHeatmaps();

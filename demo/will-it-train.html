@@ -181,6 +181,14 @@
         <p class="rl-sum" id="free-sum"></p>
       </section>
 
+      <section class="card" id="run">
+        <h2>Train this setup <span class="aside">for real, with TRL</span></h2>
+        <p class="lede">Everything above is a prediction. This is the same setup as one line of config: the runner notebook
+          trains it with TRL (SFT, DPO, SimPO, KTO, GRPO, DAPO or RLOO), every knob mapped to the argument that does the
+          same thing. Press <b>apply</b> on the auto-tuner first for the fastest version.</p>
+        <div id="run-body"></div>
+      </section>
+
       <section class="card" id="rl">
         <h2>Online RL: rollouts vs training <span class="aside" id="rl-aside"></span></h2>
         <p class="lede">GRPO, DAPO, RLOO and PPO sample their own completions before every update. Sampling is

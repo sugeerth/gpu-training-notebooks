@@ -249,3 +249,16 @@ table.free .swap { color:var(--no); font-size:11px; }
 #community svg { width:100%; height:auto; font:10.5px var(--mono); fill:var(--ink-3); }
 #community svg .ink { fill:var(--ink); }
 .share { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin:10px 0 0; font-size:12px; color:var(--ink-3); }
+
+/* train this setup */
+#run .lede { margin:0 0 12px; color:var(--ink-2); }
+.runline { display:flex; gap:8px; align-items:flex-start; background:var(--line-soft); border-radius:6px; padding:10px 10px 10px 12px; }
+.runline code { flex:1; font:12px/1.5 var(--mono); word-break:break-all; color:var(--ink); }
+.runline.small code { font-size:11px; }
+.runline .btn { flex:none; padding:3px 10px; font-size:11px; }
+.run-warn { margin:10px 0 0; padding-left:18px; color:var(--no); font-size:13px; }
+.run-ways { display:grid; grid-template-columns:1fr 1.4fr; gap:18px; margin-top:14px; }
+.run-ways > div { min-width:0; }
+.run-ways b { display:block; font-size:14px; }
+.run-ways span { display:block; color:var(--ink-3); font-size:12.5px; margin:2px 0 8px; }
+@media (max-width: 800px) { .run-ways { grid-template-columns:1fr; } }

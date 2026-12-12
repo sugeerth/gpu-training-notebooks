@@ -3,9 +3,9 @@ name: Validate notebooks
 on:
   push:
     branches: ["**"]
-    paths: ["**.ipynb", "tools/**", "demo/**", ".github/workflows/validate-notebooks.yml"]
+    paths: ["**.ipynb", "tools/**", "demo/**", "scripts/**", ".github/workflows/validate-notebooks.yml"]
   pull_request:
-    paths: ["**.ipynb", "tools/**", "demo/**", ".github/workflows/validate-notebooks.yml"]
+    paths: ["**.ipynb", "tools/**", "demo/**", "scripts/**", ".github/workflows/validate-notebooks.yml"]
   workflow_dispatch:
 
 jobs:
@@ -30,6 +30,10 @@ jobs:
         run: python tools/community_runs.py self-test
       - name: The measuring notebook and its script must be regenerated together
         run: python tools/make_will_it_train.py --check
+      - name: The runner notebook must match its script
+        run: python tools/make_run_notebook.py --check
+      - name: Every page configuration maps to TRL cleanly
+        run: python tools/test_runner.py
 
   execute:
     name: Execute CPU-only notebooks
