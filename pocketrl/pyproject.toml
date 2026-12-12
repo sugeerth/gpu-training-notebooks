@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pocketrl"
+version = "0.1.0"
+description = "Reinforcement learning from zero to the 2026 frontier: bandits, grid worlds, deep RL, and every LLM post-training recipe, small enough for a CPU."
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+dependencies = ["numpy", "torch", "matplotlib"]
+
+[tool.setuptools]
+packages = ["pocketrl"]

@@ -5,3 +5,5 @@ __pycache__/
 .claude/
 notebook_run_report.md
 notebook_run_report.json
+*.egg-info/
+build/

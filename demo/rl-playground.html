@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RL Playground — watch reinforcement learning learn</title>
+<meta name="description" content="Interactive reinforcement learning in your browser: draw a grid world and watch Q-learning, SARSA and value iteration learn it; race bandit algorithms against your own candy-machine strategy; see how GRPO, Dr. GRPO, RLOO, QAE and Pass@k assign credit to a group of answers.">
+<link rel="stylesheet" href="stays-arena.css">
+<style>
+  .modes { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 16px; }
+  .modes button[aria-pressed="true"] { background:var(--accent); color:var(--panel); border-color:var(--accent); }
+  .pane { display:none; } .pane.on { display:block; }
+  .two { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:16px; align-items:start; }
+  @media (max-width:900px) { .two { grid-template-columns:1fr; } }
+  .controls { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:center; margin:10px 0 4px; font-family:var(--mono); font-size:12.5px; }
+  .controls label { display:flex; align-items:center; gap:6px; color:var(--ink-2); }
+  .controls input[type=range] { width:96px; padding:0; }
+  .controls output { min-width:34px; color:var(--ink); }
+  canvas { width:100%; height:auto; display:block; border-radius:8px; touch-action:none; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:10px 0; }
+  .stat { background:var(--ground); border-radius:8px; padding:8px 10px; }
+  .stat b { display:block; font-family:var(--mono); font-size:20px; }
+  .stat span { font-family:var(--mono); font-size:11px; color:var(--ink-3); }
+  .explain { font-size:15px; } .explain code { background:var(--ground); padding:1px 5px; border-radius:5px; }
+  .eq { font-family:var(--mono); font-size:12.5px; background:var(--ground); border-radius:8px; padding:9px 11px; margin:8px 0; white-space:pre-wrap; }
+  .legend { font-family:var(--mono); font-size:11.5px; color:var(--ink-3); display:flex; gap:14px; flex-wrap:wrap; margin-top:6px; }
+  .sw { display:inline-block; width:10px; height:10px; border-radius:2px; vertical-align:-1px; margin-right:4px; }
+  .machines { display:grid; grid-template-columns:repeat(5,1fr); gap:10px; }
+  .machine { background:var(--ground); border-radius:10px; padding:10px; text-align:center; font-family:var(--mono); font-size:12px; }
+  .machine button { width:100%; margin-top:6px; font-size:18px; padding:8px 0; }
+  .machine .secret { color:var(--ink-3); min-height:18px; }
+  .answers { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0 12px; }
+  .answers button { width:48px; height:48px; font-size:20px; border-radius:10px; }
+  .answers button.right { background:#257de0; color:#fff; border-color:#257de0; }
+  .answers button.wrong { background:#ec4647; color:#fff; border-color:#ec4647; }
+  .advgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:12px; }
+  .advcard { background:var(--ground); border-radius:10px; padding:10px 12px; }
+  .advcard h3 { font-family:var(--mono); font-size:13px; margin:0 0 2px; }
+  .advcard p { font-size:13px; margin:4px 0 0; color:var(--ink-2); line-height:1.4; }
+  svg text { font-family:var(--mono); }
+  .muted { color:var(--ink-3); font-size:13px; }
+  footer { margin-top:28px; font-size:14px; color:var(--ink-2); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>RL Playground</h1>
+      <p class="sub">Reinforcement learning is learning by trying things and noticing what gets rewarded. Here you can
+      <b>watch it happen</b>: draw a world and see an agent learn it, race exploration strategies against your own
+      intuition, and see how the methods that train reasoning models (GRPO and the 2025 papers that followed) decide
+      which answers get credit. Everything runs in your browser; the same algorithms are in the
+      <a href="https://github.com/sugeerth/gpu-training-notebooks/tree/main/pocketrl">pocketrl</a> notebooks.</p>
+    </div>
+    <p class="crumbs"><a href="../index.html">gpu-training-notebooks</a> · <a href="stays-arena.html">Stays Arena</a><br>
+    no install · works on a phone</p>
+  </header>
+
+  <nav class="modes" id="modes" aria-label="Playground">
+    <button type="button" data-pane="grid" aria-pressed="true">🧭 Grid world</button>
+    <button type="button" data-pane="bandit" aria-pressed="false">🍬 Candy machines</button>
+    <button type="button" data-pane="group" aria-pressed="false">👥 GRPO group credit</button>
+  </nav>
+
+  <!-- ===================================================================== GRID -->
+  <section class="pane on" id="pane-grid">
+    <div class="two">
+      <div class="panel">
+        <h2>The world <span class="aside" id="g-hint">click a square to paint it</span></h2>
+        <div class="controls">
+          <label>world <select id="g-map"></select></label>
+          <label>paint <select id="g-paint">
+            <option value="#">wall #</option><option value="L">lava ≈</option><option value="G">goal ★</option>
+            <option value=".">floor</option><option value="S">start S</option></select></label>
+          <label>show <select id="g-view"><option value="q">Q triangles</option><option value="v">values + arrows</option></select></label>
+        </div>
+        <canvas id="g-canvas" width="760" height="520" aria-label="Grid world"></canvas>
+        <div class="legend"><span><i class="sw" style="background:#257de0"></i>looks good</span>
+          <span><i class="sw" style="background:#ec4647"></i>looks bad</span>
+          <span><i class="sw" style="background:#00b894"></i>goal +1</span><span><i class="sw" style="background:#ec4647"></i>lava −1</span>
+          <span><i class="sw" style="background:#3a3a3a"></i>wall</span><span><i class="sw" style="background:#f47230"></i>agent</span></div>
+      </div>
+      <div class="panel">
+        <h2>The learner</h2>
+        <div class="controls">
+          <label>method <select id="g-method">
+            <option value="q_learning">Q-learning</option><option value="sarsa">SARSA</option>
+            <option value="expected_sarsa">Expected SARSA</option><option value="vi">Value iteration (planning)</option></select></label>
+        </div>
+        <div class="controls">
+          <label>α <input type="range" id="g-alpha" min="0.05" max="1" step="0.05" value="0.5"><output id="o-alpha">0.5</output></label>
+          <label>γ <input type="range" id="g-gamma" min="0.5" max="0.99" step="0.01" value="0.95"><output id="o-gamma">0.95</output></label>
+          <label>ε <input type="range" id="g-eps" min="0" max="0.5" step="0.01" value="0.1"><output id="o-eps">0.1</output></label>
+          <label>ice <input type="range" id="g-slip" min="0" max="0.5" step="0.05" value="0"><output id="o-slip">0</output></label>
+          <label>speed <input type="range" id="g-speed" min="0" max="6" step="1" value="2"><output id="o-speed"></output></label>
+        </div>
+        <div class="controls">
+          <button class="primary" id="g-play">▶ Play</button><button id="g-step">Step</button>
+          <button id="g-ep">+1 episode</button><button id="g-100">+100 episodes</button><button id="g-reset">Reset</button>
+        </div>
+        <div class="stats">
+          <div class="stat"><b id="s-ep">0</b><span id="s-ep-l">episodes</span></div>
+          <div class="stat"><b id="s-last">–</b><span>last return</span></div>
+          <div class="stat"><b id="s-avg">–</b><span>avg of last 20</span></div>
+        </div>
+        <svg id="g-chart" viewBox="0 0 420 130" width="100%" role="img" aria-label="Return per episode"></svg>
+        <div class="explain" id="g-explain"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== BANDIT -->
+  <section class="pane" id="pane-bandit">
+    <div class="two">
+      <div class="panel">
+        <h2>Five candy machines <span class="aside"><label><input type="checkbox" id="b-reveal"> reveal the secret</label></span></h2>
+        <p class="muted">Each machine gives a candy with a hidden chance. You get 50 pulls: try to collect as many as
+        you can. Then let the algorithms try with the same machines.</p>
+        <div class="machines" id="b-machines"></div>
+        <div class="stats">
+          <div class="stat"><b id="b-you">0</b><span>your candies</span></div>
+          <div class="stat"><b id="b-left">50</b><span>pulls left</span></div>
+          <div class="stat"><b id="b-regret">0</b><span>candy you missed (regret)</span></div>
+        </div>
+        <div class="controls"><button id="b-new">New machines</button><button class="primary" id="b-race">▶ Race the algorithms (1,000 pulls)</button></div>
+      </div>
+      <div class="panel">
+        <h2>The race <span class="aside">cumulative regret, lower is better</span></h2>
+        <svg id="b-chart" viewBox="0 0 440 250" width="100%" role="img" aria-label="Regret of each strategy"></svg>
+        <svg id="b-beliefs" viewBox="0 0 440 150" width="100%" role="img" aria-label="Thompson sampling beliefs"></svg>
+        <div class="explain" id="b-explain"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== GROUP -->
+  <section class="pane" id="pane-group">
+    <div class="panel">
+      <h2>One question, eight answers: who gets the credit?</h2>
+      <p class="explain">GRPO (the method behind DeepSeek-R1) asks the model the same question several times and grades
+      each answer <b>relative to its siblings</b>. Click the answers to mark them right ✓ or wrong ✗, and see how five
+      methods turn the same grades into <b>advantages</b> (how hard each answer is pushed up or down).</p>
+      <div class="controls"><span>presets:</span>
+        <button data-preset="10001000">hard (2/8)</button><button data-preset="11101111">easy (7/8)</button>
+        <button data-preset="11110000">half</button><button data-preset="00000000">all wrong</button>
+        <button data-preset="10000000">one lucky win</button></div>
+      <div class="answers" id="q-answers"></div>
+      <div class="advgrid" id="q-grid"></div>
+    </div>
+  </section>
+
+  <footer>
+    Learn it properly, step by step, in the notebooks:
+    <a href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_101_Treats_And_Slot_Machines.ipynb">RL 101 · candy machines</a> ·
+    <a href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_102_Grid_Worlds_And_Values.ipynb">RL 102 · grid worlds</a> ·
+    <a href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_103_Deep_RL_CartPole.ipynb">RL 103 · deep RL</a> ·
+    <a href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_Frontier_2026_Implemented.ipynb">RL frontier 2026</a>.
+  </footer>
+</div>
+<script src="rl-core.js"></script>
+<script src="rl-playground.js"></script>
+</body>
+</html>

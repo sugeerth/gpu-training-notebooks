@@ -1,6 +1,6 @@
 # GPU Training Notebooks
 
-Train an LLM, then actually serve it — for free. **49 self-contained notebooks** covering the full
+Train an LLM, then actually serve it — for free. **53 self-contained notebooks** covering the full
 lifecycle: distributed fine-tuning, DPO/GRPO alignment, LLM-as-judge evaluation, multimodal
 training, and a complete **23-notebook serving track** (vLLM, quantization, speculative decoding,
 observability, capacity planning, structured output, multi-LoRA, long context, MoE, RAG/agents,
@@ -11,9 +11,9 @@ Everything is sized for **Kaggle's free 2×T4** or **Colab's free T4**, with sma
 **Browse with one-click Colab links:** [sugeerth.github.io/gpu-training-notebooks](https://sugeerth.github.io/gpu-training-notebooks/)
 
 <p align="center"><a href="https://sugeerth.github.io/gpu-training-notebooks/"><img src=".github/demo.png" alt="GPU Training Lab site: 45 notebooks, 23-notebook serving track" width="880"></a></p>
-<p align="center"><b><a href="https://sugeerth.github.io/gpu-training-notebooks/">Browse the notebooks and the three browser tools →</a></b> · <b><a href="https://sugeerth.github.io/gpu-training-notebooks/demo/will-it-train.html">Will it train? →</a></b></p>
+<p align="center"><b><a href="https://sugeerth.github.io/gpu-training-notebooks/">Browse the notebooks and the browser tools →</a></b> · <b><a href="https://sugeerth.github.io/gpu-training-notebooks/demo/will-it-train.html">Will it train? →</a></b></p>
 
-**Three browser tools, no install and no GPU:**
+**Browser tools, no install and no GPU:**
 
 - [**Will it fit?**](https://sugeerth.github.io/gpu-training-notebooks/demo/will-it-fit.html)
   — the 30-second version. Model + GPU + conversation length → whether it fits and how many people
@@ -39,6 +39,11 @@ Everything is sized for **Kaggle's free 2×T4** or **Colab's free T4**, with sma
   laid out against their session limits, in tokens per week toward your goal. **Share** your measurements and they join
   the **community chart**: everyone's runs, predicted vs measured, per GPU. It works through a GitHub issue and a bot
   that validates the numbers, so no server and no keys.
+- [**RL Playground**](https://sugeerth.github.io/gpu-training-notebooks/demo/rl-playground.html)
+  — reinforcement learning you can watch. Draw a grid world and see Q-learning, SARSA or value iteration
+  learn it square by square, race five exploration strategies against your own candy-machine strategy, and
+  click right/wrong answers to see how GRPO, Dr. GRPO, RLOO, QAE and Pass@k share out credit. Its JavaScript
+  is tested against `pocketrl` to agree exactly (`tools/test_playground.py`).
 - [**The Serving Console**](https://sugeerth.github.io/gpu-training-notebooks/demo/serving-console.html)
   — the full model. KV pool, tensor-parallel width, decode throughput, TTFT and cost per million
   tokens, with **every step of the arithmetic shown**, plus a roofline chart and triage for pasted
@@ -50,6 +55,33 @@ the notebook's Python and each page's JavaScript over thousands of configuration
 to agree, catalogs included. `tools/check_loaded_params.py` builds all 29 models from their configs on the
 meta device (no weights) and checks the catalog against what transformers actually instantiates: weights it
 never loads (MTP heads, KV-shared K/V) cost no memory, and LoRA targets match the harness.
+
+## Learn reinforcement learning from zero: `pocketrl`
+
+[`pocketrl/`](pocketrl/) is a small RL framework that runs on a CPU, with tests, and it backs four notebooks
+that go from a child's first slot machine to the 2026 research:
+
+| | Notebook | You learn |
+|---|---|---|
+| 1 | [RL_101_Treats_And_Slot_Machines](RL_101_Treats_And_Slot_Machines.ipynb) | reward, explore vs exploit, the first policy gradient |
+| 2 | [RL_102_Grid_Worlds_And_Values](RL_102_Grid_Worlds_And_Values.ipynb) | states, values, Bellman, planning vs learning, Q-learning |
+| 3 | [RL_103_Deep_RL_CartPole](RL_103_Deep_RL_CartPole.ipynb) | neural networks: DQN, REINFORCE, A2C, PPO |
+| 4 | [RL_PostTraining_Explained](RL_PostTraining_Explained.ipynb) | RL for LLMs: GRPO and every 2025 variant |
+| 5 | [RL_Frontier_2026_Implemented](RL_Frontier_2026_Implemented.ipynb) | the latest papers, implemented, with honest verdicts |
+
+```bash
+pip install "git+https://github.com/sugeerth/gpu-training-notebooks.git#subdirectory=pocketrl"
+```
+
+```python
+from pocketrl import llm
+task, base = llm.DigitSum(), llm.sft(llm.DigitSum())
+mine = llm.RECIPES["grpo"].but(adv="passk", eps_high=0.28, name="my recipe")   # a recipe is a set of bricks
+llm.compare(task, base, ["grpo", "dapo", mine], steps=120)
+```
+
+Every animation also renders as a still image, so the notebooks read well on GitHub and run unchanged on Colab
+and Kaggle.
 
 ## The learning path
 
@@ -82,7 +114,11 @@ never loads (MTP heads, KV-shared K/V) cost no memory, and LoRA targets match th
 | [Simple_MultiGPU_DPO_RLHF](Simple_MultiGPU_DPO_RLHF.ipynb) | The full SFT → DPO → RLHF pipeline on a tiny model | Kaggle 2×T4 |
 | [Simple_MultiGPU_Alignment_Showdown](Simple_MultiGPU_Alignment_Showdown.ipynb) | DPO vs KTO vs ORPO vs SimPO on the same data | Kaggle 2×T4 |
 | [GRPO_Reasoning_Training](GRPO_Reasoning_Training.ipynb) | GRPO — teaching step-by-step reasoning with pure RL | Kaggle 2×T4 |
+| [**RL_101_Treats_And_Slot_Machines**](RL_101_Treats_And_Slot_Machines.ipynb) | **Reinforcement learning from zero, at a child's level.** Five candy machines: explore vs exploit, greedy → ε-greedy → UCB → Thompson sampling (animated beliefs), and the gradient bandit, the smallest policy gradient and GRPO's ancestor. Why a baseline matters, shown by breaking it | CPU (no GPU) |
+| [**RL_102_Grid_Worlds_And_Values**](RL_102_Grid_Worlds_And_Values.ipynb) | **States, values and the Bellman equation.** Value iteration animated sweep by sweep, policy iteration, discount and ice, Monte Carlo vs SARSA vs Q-learning, the cliff (safe vs greedy paths), and a key-and-door world that needs memory | CPU (no GPU) |
+| [**RL_103_Deep_RL_CartPole**](RL_103_Deep_RL_CartPole.ipynb) | **From tables to neural networks.** DQN (and why it forgets), REINFORCE, baselines and A2C measured by gradient noise, then PPO with GAE, which balances the pole for the full 500 steps in about 30 s on a CPU | CPU (no GPU) |
 | [**RL_PostTraining_Explained**](RL_PostTraining_Explained.ipynb) | **Every RL post-training algorithm, written from its formula and trained on one toy task in ~4 minutes on CPU:** REINFORCE, PPO, RLOO, GRPO, Dr. GRPO, DAPO, GSPO, CISPO, SAPO, REINFORCE++; DPO / KTO / SimPO / ORPO offline vs online; on-policy distillation; the train/inference mismatch (TIS, IcePop). Learning, entropy and wasted-group curves; the TRL setting for each | CPU (no GPU) |
+| [**RL_Frontier_2026_Implemented**](RL_Frontier_2026_Implemented.ipynb) | **The 2025–26 RL research, implemented and tested honestly.** QAE, Pass@k training, Clip-Cov / KL-Cov, forking tokens, OAPL off-policy RL, IsoCompute rollout allocation, Goldilocks curricula, TTRL label-free RL and GiGPO agent credit, each with a ✅ / ➖ / ❌ verdict at toy scale, a method family tree, and your own recipe in one line | CPU (no GPU) |
 | [**RL_Agent_Stays_Environment**](RL_Agent_Stays_Environment.ipynb) | **Train a tool-using agent to book the cheapest hotel or Airbnb with GRPO.** A verifiable environment (search, details, quotes, booking), reward-hacking tests, baseline → TRL `environment_factory` training → after, a live Gradio app, and replay in the [Stays Arena](https://sugeerth.github.io/gpu-training-notebooks/demo/stays-arena.html). Presets for T4 → A100 → H100 → 8×H100 | Colab T4 · Kaggle · A100 / H100 |
 | [**Nemotron_RL_Recipe**](Nemotron_RL_Recipe.ipynb) | **NVIDIA's Nemotron 3 RL recipe, rebuilt trick by trick** (leave-one-out baseline, clip-higher, token-level loss, masked IS, overlong filtering, ProRL reference resets), a real ProRL-trained model vs its base with pass@k on a free T4, NVIDIA's workplace-assistant RL data, and which RL benchmarks to report | CPU + Colab T4 |
 
@@ -210,7 +246,7 @@ anything broken, and the measured output of every cell — ready to paste into a
 
 ```
 python tools/run_notebooks.py --set gpu        # the 7 notebooks with live-GPU sections
-python tools/run_notebooks.py --set cpu        # the 10 that need no GPU
+python tools/run_notebooks.py --set cpu        # the 22 that need no GPU
 python tools/run_notebooks.py --only vLLM_High_Throughput_Serving.ipynb
 python tools/run_notebooks.py --keep-going     # report every failing cell, not just the first
 python tools/run_notebooks.py --skip-installs  # deps already provisioned
@@ -222,6 +258,8 @@ The rest of the self-checks, all of which run in CI:
 python tools/validate_notebooks.py   # nbformat, cell syntax, the nav chain, every link
 python tools/audit_consistency.py    # constants shared by 2+ notebooks must agree
 python tools/verify_console.py       # demo/ console must reproduce the notebook's model exactly
+python -m pytest pocketrl/tests -q   # the RL framework
+python tools/test_playground.py      # the RL Playground's JS must match pocketrl
 python tools/e2e_pipeline.py --dry-run   # the train->serve gates, no GPU needed
 ```
 

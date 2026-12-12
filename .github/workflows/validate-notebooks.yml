@@ -3,9 +3,9 @@ name: Validate notebooks
 on:
   push:
     branches: ["**"]
-    paths: ["**.ipynb", "tools/**", "demo/**", "scripts/**", ".github/workflows/validate-notebooks.yml"]
+    paths: ["**.ipynb", "tools/**", "demo/**", "scripts/**", "pocketrl/**", ".github/workflows/validate-notebooks.yml"]
   pull_request:
-    paths: ["**.ipynb", "tools/**", "demo/**", "scripts/**", ".github/workflows/validate-notebooks.yml"]
+    paths: ["**.ipynb", "tools/**", "demo/**", "scripts/**", "pocketrl/**", ".github/workflows/validate-notebooks.yml"]
   workflow_dispatch:
 
 jobs:
@@ -41,6 +41,26 @@ jobs:
       - name: Stays RL environment - solvable, unhackable, and identical in Python and the browser
         run: python tools/test_stays_env.py
 
+  pocketrl:
+    name: pocketrl framework and RL Playground
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install pocketrl (CPU torch)
+        run: |
+          pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet -e ./pocketrl pytest
+      - name: Unit tests - agents beat chance, planners are optimal, every recipe trains
+        run: python -m pytest pocketrl/tests -q
+      - name: The RL Playground's JavaScript computes exactly what pocketrl computes
+        run: python tools/test_playground.py
+
   execute:
     name: Execute CPU-only notebooks
     runs-on: ubuntu-latest
@@ -55,7 +75,11 @@ jobs:
           # CPU-only torch so the GPU-gated cells actually execute their fallback branch
           # rather than being skipped. Keeps CI honest about those code paths.
           pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+          # the RL notebooks import pocketrl: install this commit's copy, not the one on main
+          pip install --quiet -e ./pocketrl
       - name: Run the notebooks that need no GPU
+        env:
+          POCKETRL_STATIC: "1"   # animations render as their last frame: same code path, smaller reports
         run: python tools/run_notebooks.py --set cpu --timeout 900
       - name: End-to-end pipeline gates (no GPU required)
         run: python tools/e2e_pipeline.py --dry-run

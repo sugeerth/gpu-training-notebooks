@@ -7,6 +7,7 @@
   RL_PostTraining_Explained.ipynb    ← tools/rl_nb_explained.py  + scripts/rl_zoo.py
   RL_Agent_Stays_Environment.ipynb   ← tools/rl_nb_agent.py      + scripts/stays_env.py, scripts/train_stays_grpo.py
   Nemotron_RL_Recipe.ipynb           ← tools/rl_nb_nemotron.py   + scripts/rl_zoo.py
+  RL_101 / RL_102 / RL_103 / RL_Frontier_2026_Implemented  ← tools/rl_nb_101.py ... (they pip-install pocketrl/)
 
 The learning-path nav cell (cell 0) is kept as it is on disk; tools/renumber_nav.py owns it.
 """
@@ -21,10 +22,14 @@ sys.path.insert(0, str(REPO / "tools"))
 import rl_nb_agent  # noqa: E402
 import rl_nb_explained  # noqa: E402
 import rl_nb_nemotron  # noqa: E402
+import rl_nb_101  # noqa: E402
 
 EMBED = {"{RL_ZOO}": "scripts/rl_zoo.py", "{STAYS_ENV}": "scripts/stays_env.py",
          "{TRAIN_SCRIPT}": "scripts/train_stays_grpo.py"}
-NOTEBOOKS = [rl_nb_explained, rl_nb_agent, rl_nb_nemotron]
+NOTEBOOKS = [rl_nb_explained, rl_nb_agent, rl_nb_nemotron, rl_nb_101]
+for _name in ("rl_nb_102", "rl_nb_103", "rl_nb_frontier"):
+    if (REPO / "tools" / f"{_name}.py").exists():
+        NOTEBOOKS.append(__import__(_name))
 
 
 def build(mod) -> tuple[Path, str]:
@@ -43,7 +48,7 @@ def build(mod) -> tuple[Path, str]:
         if kind == "code":
             cell.update(execution_count=None, outputs=[])
         cells.append(cell)
-    gpu = mod is not rl_nb_explained
+    gpu = getattr(mod, "GPU", mod is not rl_nb_explained)
     meta = {"kernelspec": {"display_name": "Python 3", "name": "python3"}, "language_info": {"name": "python"},
             "colab": {"provenance": [], **({"gpuType": "T4"} if gpu else {})}}
     if gpu:
