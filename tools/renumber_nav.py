@@ -17,8 +17,12 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 # new notebook -> the notebook it follows
 INSERT = {
-    "RL_PostTraining_Explained.ipynb": "GRPO_Reasoning_Training.ipynb",
-    "RL_Agent_Stays_Environment.ipynb": "RL_PostTraining_Explained.ipynb",
+    "RL_101_Treats_And_Slot_Machines.ipynb": "GRPO_Reasoning_Training.ipynb",
+    "RL_102_Grid_Worlds_And_Values.ipynb": "RL_101_Treats_And_Slot_Machines.ipynb",
+    "RL_103_Deep_RL_CartPole.ipynb": "RL_102_Grid_Worlds_And_Values.ipynb",
+    "RL_PostTraining_Explained.ipynb": "RL_103_Deep_RL_CartPole.ipynb",
+    "RL_Frontier_2026_Implemented.ipynb": "RL_PostTraining_Explained.ipynb",
+    "RL_Agent_Stays_Environment.ipynb": "RL_Frontier_2026_Implemented.ipynb",
     "Nemotron_RL_Recipe.ipynb": "RL_Agent_Stays_Environment.ipynb",
 }
 

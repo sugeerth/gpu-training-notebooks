@@ -53,6 +53,10 @@ CPU_NOTEBOOKS = [
     "Attention_Kernels_From_Scratch.ipynb",
     "The_Optimization_Stack.ipynb",
     "RL_PostTraining_Explained.ipynb",   # every RL algorithm on a toy task, ~4 min on CPU
+    "RL_101_Treats_And_Slot_Machines.ipynb",   # pocketrl: bandits, ~20 s
+    "RL_102_Grid_Worlds_And_Values.ipynb",     # pocketrl: grid worlds, ~10 s
+    "RL_103_Deep_RL_CartPole.ipynb",           # pocketrl: DQN / A2C / PPO, ~1 min
+    "RL_Frontier_2026_Implemented.ipynb",      # pocketrl: 2025-26 methods, ~3 min
     "From_FineTune_To_Production.ipynb",
     "VLM_Serving_Token_Explosion.ipynb",
     "VLM_Optimization_Techniques.ipynb",

@@ -553,7 +553,7 @@
   <h1>GPU Training Lab</h1>
   <p>Production-grade ML training notebooks. DPO, RLHF, LoRA, Diffusion, Audio, Vision — all runnable for free on Kaggle T4x2 or Google Colab.</p>
   <div class="hero-stats">
-    <div class="hero-stat"><div class="num">49</div><div class="label">Notebooks</div></div>
+    <div class="hero-stat"><div class="num">53</div><div class="label">Notebooks</div></div>
     <div class="hero-stat"><div class="num">23</div><div class="label">Serving track</div></div>
     <div class="hero-stat"><div class="num">Free</div><div class="label">GPU Required</div></div>
   </div>
@@ -561,6 +561,10 @@
     <a class="hero-demo" href="demo/will-it-train.html">
       <strong>Will it train? &rarr;</strong>
       <span>29 current models, SFT to GRPO and PPO. Every byte of a step, naive-to-tuned perf gains and an auto-tuner &mdash; then measure it free on Colab.</span>
+    </a>
+    <a class="hero-demo" href="demo/rl-playground.html">
+      <strong>RL Playground &rarr;</strong>
+      <span>Watch reinforcement learning learn. Draw a world for Q-learning, race bandit algorithms against your own picks, and see how GRPO shares credit.</span>
     </a>
     <a class="hero-demo" href="demo/stays-arena.html">
       <strong>Stays Arena &rarr;</strong>
@@ -1097,6 +1101,54 @@
 
     <div class="card" data-category="alignment training">
       <div class="card-tags">
+        <span class="tag tag-rlhf">RL 101</span>
+        <span class="tag tag-dpo">Bandits</span>
+        <span class="tag tag-free">CPU only</span>
+      </div>
+      <h3>RL from Zero: Treats and Slot Machines</h3>
+      <p class="card-desc">Reinforcement learning explained at a child's level. Five candy machines teach reward, exploring vs exploiting, greedy, &epsilon;-greedy, UCB and Thompson sampling, with animated beliefs. The gradient bandit is the smallest policy gradient and GRPO's ancestor, and you break its baseline to see why baselines matter.</p>
+      <div class="card-stack"><strong>Runs on:</strong> any CPU, ~20 s &bull; <strong>Built on:</strong> <code>pocketrl</code></div>
+      <div class="card-actions">
+        <a class="btn btn-colab" href="https://colab.research.google.com/github/sugeerth/gpu-training-notebooks/blob/main/RL_101_Treats_And_Slot_Machines.ipynb" target="_blank">Colab</a>
+        <a class="btn btn-github" href="https://kaggle.com/kernels/welcome?src=https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_101_Treats_And_Slot_Machines.ipynb" target="_blank">Kaggle</a>
+        <a class="btn btn-github" href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_101_Treats_And_Slot_Machines.ipynb" target="_blank">View</a>
+      </div>
+    </div>
+
+    <div class="card" data-category="alignment training">
+      <div class="card-tags">
+        <span class="tag tag-rlhf">RL 102</span>
+        <span class="tag tag-dpo">Bellman · Q-learning</span>
+        <span class="tag tag-free">CPU only</span>
+      </div>
+      <h3>Grid Worlds and Values</h3>
+      <p class="card-desc">States, values and the Bellman equation. Value iteration is animated sweep by sweep, then come policy iteration, discount and slippery ice, and Monte Carlo vs SARSA vs Q-learning. The cliff shows the safe path against the greedy one, and a key-and-door world needs memory. Try it live in the <a href="demo/rl-playground.html">RL Playground</a>.</p>
+      <div class="card-stack"><strong>Runs on:</strong> any CPU, ~10 s &bull; <strong>Built on:</strong> <code>pocketrl</code></div>
+      <div class="card-actions">
+        <a class="btn btn-colab" href="https://colab.research.google.com/github/sugeerth/gpu-training-notebooks/blob/main/RL_102_Grid_Worlds_And_Values.ipynb" target="_blank">Colab</a>
+        <a class="btn btn-github" href="https://kaggle.com/kernels/welcome?src=https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_102_Grid_Worlds_And_Values.ipynb" target="_blank">Kaggle</a>
+        <a class="btn btn-github" href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_102_Grid_Worlds_And_Values.ipynb" target="_blank">View</a>
+      </div>
+    </div>
+
+    <div class="card" data-category="alignment training">
+      <div class="card-tags">
+        <span class="tag tag-rlhf">RL 103</span>
+        <span class="tag tag-dpo">DQN · A2C · PPO</span>
+        <span class="tag tag-free">CPU only</span>
+      </div>
+      <h3>Deep RL on CartPole</h3>
+      <p class="card-desc">From tables to neural networks. DQN learns, then forgets, and the notebook explains why. REINFORCE, baselines and A2C are compared by gradient noise. PPO with GAE balances the pole for all 500 steps in about 30 seconds on a CPU, and the last section maps every piece to its job in LLM RL.</p>
+      <div class="card-stack"><strong>Runs on:</strong> any CPU, ~1 min &bull; <strong>Built on:</strong> <code>pocketrl</code></div>
+      <div class="card-actions">
+        <a class="btn btn-colab" href="https://colab.research.google.com/github/sugeerth/gpu-training-notebooks/blob/main/RL_103_Deep_RL_CartPole.ipynb" target="_blank">Colab</a>
+        <a class="btn btn-github" href="https://kaggle.com/kernels/welcome?src=https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_103_Deep_RL_CartPole.ipynb" target="_blank">Kaggle</a>
+        <a class="btn btn-github" href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_103_Deep_RL_CartPole.ipynb" target="_blank">View</a>
+      </div>
+    </div>
+
+    <div class="card" data-category="alignment training">
+      <div class="card-tags">
         <span class="tag tag-rlhf">RL</span>
         <span class="tag tag-dpo">GRPO · DAPO · GSPO · CISPO</span>
         <span class="tag tag-free">CPU only</span>
@@ -1107,6 +1159,22 @@
       <div class="card-actions">
         <a class="btn btn-colab" href="https://colab.research.google.com/github/sugeerth/gpu-training-notebooks/blob/main/RL_PostTraining_Explained.ipynb" target="_blank">Colab</a>
         <a class="btn btn-github" href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_PostTraining_Explained.ipynb" target="_blank">View</a>
+      </div>
+    </div>
+
+    <div class="card" data-category="alignment training">
+      <div class="card-tags">
+        <span class="tag tag-rlhf">Frontier 2026</span>
+        <span class="tag tag-benchmark">QAE · Pass@k · OAPL · GiGPO</span>
+        <span class="tag tag-free">CPU only</span>
+      </div>
+      <h3>The 2025&ndash;26 RL Frontier, Implemented</h3>
+      <p class="card-desc">The latest RL research, implemented and tested. QAE, Pass@k training, Clip-Cov / KL-Cov, forking tokens, OAPL off-policy RL, IsoCompute rollout allocation, Goldilocks curricula, TTRL label-free RL and GiGPO agent credit each get a &#10003; / &ndash; / &#10007; verdict at toy scale. Also: a family tree of 35 methods, and your own recipe in one line.</p>
+      <div class="card-stack"><strong>Runs on:</strong> any CPU, ~3 min &bull; <strong>Built on:</strong> <code>pocketrl</code> recipes as bricks</div>
+      <div class="card-actions">
+        <a class="btn btn-colab" href="https://colab.research.google.com/github/sugeerth/gpu-training-notebooks/blob/main/RL_Frontier_2026_Implemented.ipynb" target="_blank">Colab</a>
+        <a class="btn btn-github" href="https://kaggle.com/kernels/welcome?src=https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_Frontier_2026_Implemented.ipynb" target="_blank">Kaggle</a>
+        <a class="btn btn-github" href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_Frontier_2026_Implemented.ipynb" target="_blank">View</a>
       </div>
     </div>
 
