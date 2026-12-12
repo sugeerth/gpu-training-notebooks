@@ -1,0 +1,29 @@
+name: Train this setup
+
+# The runner turns a page setup into a real TRL run. This trains every objective for 2 steps on CPU with tiny
+# models, resumes from a checkpoint, and checks the linear-attention packing fallback. Weekly too, because TRL moves.
+on:
+  push:
+    branches: ["**"]
+    paths: ["scripts/will_it_train_run.py", "tools/test_runner.py", ".github/workflows/runner.yml"]
+  pull_request:
+    paths: ["scripts/will_it_train_run.py", "tools/test_runner.py", ".github/workflows/runner.yml"]
+  schedule:
+    - cron: "41 7 * * 2"
+  workflow_dispatch:
+
+jobs:
+  train:
+    name: Every objective trains for real (CPU, tiny models)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install CPU torch, TRL and friends
+        run: |
+          pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet "transformers>=5.0" "trl>=1.0" "peft>=0.17" datasets "accelerate>=1.0"
+      - name: Plans, then 2 real steps per objective, resume, linear attention
+        run: python tools/test_runner.py --train
