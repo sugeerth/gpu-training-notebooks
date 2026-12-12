@@ -553,7 +553,7 @@
   <h1>GPU Training Lab</h1>
   <p>Production-grade ML training notebooks. DPO, RLHF, LoRA, Diffusion, Audio, Vision — all runnable for free on Kaggle T4x2 or Google Colab.</p>
   <div class="hero-stats">
-    <div class="hero-stat"><div class="num">46</div><div class="label">Notebooks</div></div>
+    <div class="hero-stat"><div class="num">49</div><div class="label">Notebooks</div></div>
     <div class="hero-stat"><div class="num">23</div><div class="label">Serving track</div></div>
     <div class="hero-stat"><div class="num">Free</div><div class="label">GPU Required</div></div>
   </div>
@@ -561,6 +561,10 @@
     <a class="hero-demo" href="demo/will-it-train.html">
       <strong>Will it train? &rarr;</strong>
       <span>29 current models, SFT to GRPO and PPO. Every byte of a step, naive-to-tuned perf gains and an auto-tuner &mdash; then measure it free on Colab.</span>
+    </a>
+    <a class="hero-demo" href="demo/stays-arena.html">
+      <strong>Stays Arena &rarr;</strong>
+      <span>An RL agent hunts the cheapest hotel or Airbnb with tools. Watch it, play it yourself, or load the agent you trained with GRPO on Colab.</span>
     </a>
     <a class="hero-demo" href="demo/will-it-fit.html">
       <strong>Will it fit? &rarr;</strong>
@@ -1088,6 +1092,53 @@
           <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.477 2 2 6.477 2 12c0 4.42 2.865 8.166 6.839 9.489.5.092.682-.217.682-.482 0-.237-.008-.866-.013-1.7-2.782.604-3.369-1.34-3.369-1.34-.454-1.156-1.11-1.463-1.11-1.463-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.578 9.578 0 0 1 12 6.836a9.59 9.59 0 0 1 2.504.337c1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.203 2.394.1 2.647.64.699 1.028 1.592 1.028 2.683 0 3.842-2.339 4.687-4.566 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.578.688.48C19.138 20.161 22 16.416 22 12c0-5.523-4.477-10-10-10z"/></svg>
           View
         </a>
+      </div>
+    </div>
+
+    <div class="card" data-category="alignment training">
+      <div class="card-tags">
+        <span class="tag tag-rlhf">RL</span>
+        <span class="tag tag-dpo">GRPO · DAPO · GSPO · CISPO</span>
+        <span class="tag tag-free">CPU only</span>
+      </div>
+      <h3>RL Post-Training, Explained by Running Every Algorithm</h3>
+      <p class="card-desc">Every algorithm from REINFORCE to the 2025-26 papers is written from its formula and trained on one toy task with a code verifier, in about four minutes on a CPU. You see credit assignment by hand, the clipping zoo drawn as gradient weights, and learning, entropy and wasted-group curves for ten online methods. It also covers offline DPO/KTO/SimPO/ORPO vs online, on-policy distillation, and the train/inference mismatch.</p>
+      <div class="card-stack"><strong>Runs on:</strong> any CPU, no GPU &bull; <strong>Maps to:</strong> TRL <code>GRPOConfig</code> per algorithm</div>
+      <div class="card-actions">
+        <a class="btn btn-colab" href="https://colab.research.google.com/github/sugeerth/gpu-training-notebooks/blob/main/RL_PostTraining_Explained.ipynb" target="_blank">Colab</a>
+        <a class="btn btn-github" href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_PostTraining_Explained.ipynb" target="_blank">View</a>
+      </div>
+    </div>
+
+    <div class="card" data-category="alignment training">
+      <div class="card-tags">
+        <span class="tag tag-rlhf">Agent RL</span>
+        <span class="tag tag-lora">TRL environments</span>
+        <span class="tag tag-free">Free GPU</span>
+      </div>
+      <h3>Train an Agent That Books the Cheapest Stay</h3>
+      <p class="card-desc">A small LLM gets search, detail, quote and booking tools. A code verifier checks whether it booked the cheapest hotel or Airbnb, fees included. The notebook covers reward-hacking tests, a baseline, GRPO through TRL <code>environment_factory</code>, before/after results, a live Gradio app, and replay in the <a href="demo/stays-arena.html">Stays Arena</a>.</p>
+      <div class="card-stack"><strong>Model:</strong> Qwen3 0.6B &rarr; 8B &bull; <strong>Runs on:</strong> T4, A100, H100, 8&times;H100 presets</div>
+      <div class="card-actions">
+        <a class="btn btn-colab" href="https://colab.research.google.com/github/sugeerth/gpu-training-notebooks/blob/main/RL_Agent_Stays_Environment.ipynb" target="_blank">Colab</a>
+        <a class="btn btn-github" href="https://kaggle.com/kernels/welcome?src=https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_Agent_Stays_Environment.ipynb" target="_blank">Kaggle</a>
+        <a class="btn btn-github" href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_Agent_Stays_Environment.ipynb" target="_blank">View</a>
+      </div>
+    </div>
+
+    <div class="card" data-category="alignment training">
+      <div class="card-tags">
+        <span class="tag tag-rlhf">Nemotron</span>
+        <span class="tag tag-benchmark">pass@k benchmarks</span>
+        <span class="tag tag-free">CPU + T4</span>
+      </div>
+      <h3>The Nemotron RL Recipe, Trick by Trick</h3>
+      <p class="card-desc">NVIDIA's Nemotron 3 RLVR recipe is rebuilt piece by piece: leave-one-out baseline, clip 0.2/0.28, token-level loss, masked importance sampling, overlong filtering and ProRL's reference resets, each measured. A ProRL-trained model is run against its base with pass@k on a free T4, alongside NVIDIA's workplace-assistant RL data and the benchmarks RL papers report.</p>
+      <div class="card-stack"><strong>Models:</strong> Nemotron-Research-Reasoning-Qwen-1.5B &bull; <strong>Data:</strong> NeMo Gym</div>
+      <div class="card-actions">
+        <a class="btn btn-colab" href="https://colab.research.google.com/github/sugeerth/gpu-training-notebooks/blob/main/Nemotron_RL_Recipe.ipynb" target="_blank">Colab</a>
+        <a class="btn btn-github" href="https://kaggle.com/kernels/welcome?src=https://github.com/sugeerth/gpu-training-notebooks/blob/main/Nemotron_RL_Recipe.ipynb" target="_blank">Kaggle</a>
+        <a class="btn btn-github" href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/Nemotron_RL_Recipe.ipynb" target="_blank">View</a>
       </div>
     </div>
 

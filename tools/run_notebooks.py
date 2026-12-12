@@ -52,6 +52,7 @@ CPU_NOTEBOOKS = [
     "Anatomy_Of_A_Decode_Step.ipynb",
     "Attention_Kernels_From_Scratch.ipynb",
     "The_Optimization_Stack.ipynb",
+    "RL_PostTraining_Explained.ipynb",   # every RL algorithm on a toy task, ~4 min on CPU
     "From_FineTune_To_Production.ipynb",
     "VLM_Serving_Token_Explosion.ipynb",
     "VLM_Optimization_Techniques.ipynb",

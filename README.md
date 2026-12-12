@@ -1,6 +1,6 @@
 # GPU Training Notebooks
 
-Train an LLM, then actually serve it — for free. **46 self-contained notebooks** covering the full
+Train an LLM, then actually serve it — for free. **49 self-contained notebooks** covering the full
 lifecycle: distributed fine-tuning, DPO/GRPO alignment, LLM-as-judge evaluation, multimodal
 training, and a complete **23-notebook serving track** (vLLM, quantization, speculative decoding,
 observability, capacity planning, structured output, multi-LoRA, long context, MoE, RAG/agents,
@@ -82,6 +82,9 @@ never loads (MTP heads, KV-shared K/V) cost no memory, and LoRA targets match th
 | [Simple_MultiGPU_DPO_RLHF](Simple_MultiGPU_DPO_RLHF.ipynb) | The full SFT → DPO → RLHF pipeline on a tiny model | Kaggle 2×T4 |
 | [Simple_MultiGPU_Alignment_Showdown](Simple_MultiGPU_Alignment_Showdown.ipynb) | DPO vs KTO vs ORPO vs SimPO on the same data | Kaggle 2×T4 |
 | [GRPO_Reasoning_Training](GRPO_Reasoning_Training.ipynb) | GRPO — teaching step-by-step reasoning with pure RL | Kaggle 2×T4 |
+| [**RL_PostTraining_Explained**](RL_PostTraining_Explained.ipynb) | **Every RL post-training algorithm, written from its formula and trained on one toy task in ~4 minutes on CPU:** REINFORCE, PPO, RLOO, GRPO, Dr. GRPO, DAPO, GSPO, CISPO, SAPO, REINFORCE++; DPO / KTO / SimPO / ORPO offline vs online; on-policy distillation; the train/inference mismatch (TIS, IcePop). Learning, entropy and wasted-group curves; the TRL setting for each | CPU (no GPU) |
+| [**RL_Agent_Stays_Environment**](RL_Agent_Stays_Environment.ipynb) | **Train a tool-using agent to book the cheapest hotel or Airbnb with GRPO.** A verifiable environment (search, details, quotes, booking), reward-hacking tests, baseline → TRL `environment_factory` training → after, a live Gradio app, and replay in the [Stays Arena](https://sugeerth.github.io/gpu-training-notebooks/demo/stays-arena.html). Presets for T4 → A100 → H100 → 8×H100 | Colab T4 · Kaggle · A100 / H100 |
+| [**Nemotron_RL_Recipe**](Nemotron_RL_Recipe.ipynb) | **NVIDIA's Nemotron 3 RL recipe, rebuilt trick by trick** (leave-one-out baseline, clip-higher, token-level loss, masked IS, overlong filtering, ProRL reference resets), a real ProRL-trained model vs its base with pass@k on a free T4, NVIDIA's workplace-assistant RL data, and which RL benchmarks to report | CPU + Colab T4 |
 
 ### 4 · Evaluation
 

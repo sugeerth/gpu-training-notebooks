@@ -34,6 +34,12 @@ jobs:
         run: python tools/make_run_notebook.py --check
       - name: Every page configuration maps to TRL cleanly
         run: python tools/test_runner.py
+      - name: The RL notebooks must match the scripts they embed
+        run: python tools/make_rl_notebooks.py --check
+      - name: Learning-path nav is numbered from one list
+        run: python tools/renumber_nav.py --check
+      - name: Stays RL environment - solvable, unhackable, and identical in Python and the browser
+        run: python tools/test_stays_env.py
 
   execute:
     name: Execute CPU-only notebooks
@@ -45,7 +51,7 @@ jobs:
           python-version: "3.11"
       - name: Install runtime deps
         run: |
-          pip install --quiet nbclient nbformat ipykernel matplotlib
+          pip install --quiet nbclient nbformat ipykernel matplotlib pandas
           # CPU-only torch so the GPU-gated cells actually execute their fallback branch
           # rather than being skipped. Keeps CI honest about those code paths.
           pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu

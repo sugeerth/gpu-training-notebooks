@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stays Arena — an RL agent hunting the cheapest hotel or Airbnb</title>
+<meta name="description" content="Watch AI agents (an expert, a shortcut-taker, a real small LLM before and after GRPO) book the cheapest hotel or Airbnb with tools, or try it yourself. Same tools, prices and verifier as the RL training notebook.">
+<link rel="stylesheet" href="stays-arena.css">
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Stays Arena</h1>
+      <p class="sub">An AI agent has booking tools and one job: find the <b>cheapest</b> hotel or Airbnb that fits the
+      brief. The catch is that search shows only the nightly rate, and cleaning fees, service fees, resort fees,
+      weekend surcharges and tax appear only in a quote. Watch agents try, try it yourself, or load the agent you
+      trained in the <a href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_Agent_Stays_Environment.ipynb">notebook</a>.</p>
+    </div>
+    <p class="crumbs"><a href="../index.html">gpu-training-notebooks</a> · <a href="will-it-train.html">Will it train?</a><br>
+    every listing is fictional · runs in your browser</p>
+  </header>
+
+  <nav class="modes" id="modes" aria-label="Mode">
+    <button type="button" data-mode="watch" aria-pressed="true">▶ Watch an agent</button>
+    <button type="button" data-mode="play" aria-pressed="false">✋ You play</button>
+    <button type="button" data-mode="board" aria-pressed="false">📊 Leaderboard</button>
+  </nav>
+
+  <section class="tasks" id="tasks" aria-label="Tasks"></section>
+
+  <section class="panel" id="task-panel">
+    <h2>Task <span class="aside" id="task-meta"></span></h2>
+    <p class="goal" id="goal"></p>
+    <p class="goal-meta" id="goal-meta"></p>
+  </section>
+
+  <!-- ===================================================== watch + play -->
+  <div class="grid" id="arena">
+    <section class="panel">
+      <h2>Listings <span class="aside" id="board-note">faded = the agent hasn't seen it yet</span></h2>
+      <div id="play-search" class="form hide">
+        <label>city<input id="f-city" readonly></label>
+        <label>check-in<input id="f-day"></label>
+        <label>nights<input id="f-nights" type="number" min="1"></label>
+        <label>guests<input id="f-guests" type="number" min="1"></label>
+        <button type="button" class="primary" id="b-search">search_stays</button>
+      </div>
+      <div class="board" id="board"></div>
+      <p class="legend"><span><i style="background:var(--rooms)"></i>rooms</span><span><i style="background:var(--fees)"></i>fees</span>
+        <span><i style="background:var(--tax)"></i>tax</span><span>bar length = total, same scale for every card</span></p>
+      <div id="play-extra" class="hide">
+        <h2 style="margin-top:16px">Your bookings</h2>
+        <div class="bookings" id="bookings"></div>
+        <div class="form">
+          <label>answer (quote tasks)<input id="f-answer" placeholder="$0.00" style="width:120px"></label>
+          <button type="button" id="b-answer">submit_answer</button>
+          <button type="button" class="primary" id="b-verify">Finish & verify</button>
+          <button type="button" id="b-reset">Start over</button>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="panel">
+        <h2>Agent <span class="aside" id="agent-note"></span></h2>
+        <div class="player" id="watch-controls">
+          <select id="agent" aria-label="Agent"></select>
+          <select id="sample" aria-label="Sample"></select>
+          <button type="button" id="b-prev" title="previous step">◀</button>
+          <button type="button" class="primary" id="b-play">▶ play</button>
+          <button type="button" id="b-next" title="next step">▶|</button>
+          <button type="button" id="b-end" title="jump to the end">⏭</button>
+          <select id="speed" aria-label="Speed"><option value="1400">slow</option><option value="700" selected>normal</option><option value="250">fast</option></select>
+        </div>
+        <div class="trace" id="trace"></div>
+      </div>
+      <div class="panel" style="margin-top:14px">
+        <h2>Verifier <span class="aside">checks the final state, not the words</span></h2>
+        <div class="reward" id="reward">–</div>
+        <div class="meter"><i id="meter" style="width:0"></i></div>
+        <ul class="checks" id="checks"></ul>
+        <div id="group" style="margin-top:12px"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ===================================================== leaderboard -->
+  <section id="leader" class="hide">
+    <div class="row">
+      <div class="panel">
+        <h2>Mean reward by task type <span class="aside" id="lb-note"></span></h2>
+        <div id="lb-chart"></div>
+        <p class="note">The <b>shortcut</b> books the first search result that fits the brief and never quotes. It lands around 0.4 to 0.5:
+        enough to look like progress, not enough to be right. That gap is what reinforcement learning has to close.
+        The real model rows are recorded runs of a small LLM, replayed here through the same tools and verifier.</p>
+      </div>
+      <div class="panel">
+        <h2>Load your own agent</h2>
+        <div class="howto">
+          <ol>
+            <li>Open <a href="https://colab.research.google.com/github/sugeerth/gpu-training-notebooks/blob/main/RL_Agent_Stays_Environment.ipynb">RL_Agent_Stays_Environment</a> in Colab (free T4) and <i>Run all</i>.</li>
+            <li>It trains a small model with GRPO and saves <code>stays-rollouts.json</code> (before and after training).</li>
+            <li>Drop that file here. Every tool call is replayed through this page's copy of the environment, and the
+              rewards are recomputed here, not trusted from the file.</li>
+          </ol>
+        </div>
+        <div class="drop" id="drop">drop stays-rollouts.json here, or <label style="text-decoration:underline;cursor:pointer">choose a file<input type="file" id="file" accept=".json" class="hide"></label></div>
+        <p class="note" id="load-note"></p>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    The tools, prices and checks here are the same code as <code>scripts/stays_env.py</code>, ported to <code>stays-env.js</code>;
+    CI replays thousands of tool calls through both and fails if one result differs. Related:
+    <a href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_PostTraining_Explained.ipynb">every RL algorithm explained</a> ·
+    <a href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/Nemotron_RL_Recipe.ipynb">the Nemotron RL recipe</a>.
+  </footer>
+</div>
+<script src="stays-env.js"></script>
+<script src="stays-arena.js"></script>
+</body>
+</html>
