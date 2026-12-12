@@ -152,8 +152,10 @@ for a in algos:
     print(f"{a:12s} done ({time.time() - t0:.0f}s)")
 
 def curve(hists, key):
-    steps = [r["step"] for r in hists[0] if key in r]
-    vals = np.array([[r[key] for r in h if key in r] for h in hists])
+    # a step can lack a metric (e.g. every group filtered out), so align seeds on the steps they all have
+    per = [{r["step"]: r[key] for r in h if key in r} for h in hists]
+    steps = sorted(set.intersection(*(set(p) for p in per)))
+    vals = np.array([[p[t] for t in steps] for p in per])
     return np.array(steps), vals.mean(0), vals.std(0)
 
 def smooth(x, k=9):
