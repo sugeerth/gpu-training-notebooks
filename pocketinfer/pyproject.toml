@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pocketinfer"
+version = "0.1.0"
+description = "Make a real LLM fast, from scratch, and measure every step: KV caches, quantization, speculative decoding, attention variants."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["torch>=2.6", "numpy", "matplotlib", "safetensors", "tokenizers", "huggingface_hub", "pyarrow"]
+
+[tool.setuptools]
+packages = ["pocketinfer"]

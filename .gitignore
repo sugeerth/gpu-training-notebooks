@@ -7,3 +7,6 @@ notebook_run_report.md
 notebook_run_report.json
 *.egg-info/
 build/
+inference_results.json
+spec_results.json
+attention_results.json

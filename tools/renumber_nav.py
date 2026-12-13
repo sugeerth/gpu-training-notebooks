@@ -24,6 +24,9 @@ INSERT = {
     "RL_Frontier_2026_Implemented.ipynb": "RL_PostTraining_Explained.ipynb",
     "RL_Agent_Stays_Environment.ipynb": "RL_Frontier_2026_Implemented.ipynb",
     "Nemotron_RL_Recipe.ipynb": "RL_Agent_Stays_Environment.ipynb",
+    "Inference_Lift_From_Scratch.ipynb": "Attention_Kernels_From_Scratch.ipynb",
+    "Speculative_Decoding_From_Scratch.ipynb": "Inference_Lift_From_Scratch.ipynb",
+    "Attention_Variants_Measured.ipynb": "Speculative_Decoding_From_Scratch.ipynb",
 }
 
 
