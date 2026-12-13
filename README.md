@@ -1,6 +1,6 @@
 # GPU Training Notebooks
 
-Train an LLM, then actually serve it — for free. **53 self-contained notebooks** covering the full
+Train an LLM, then actually serve it — for free. **56 self-contained notebooks** covering the full
 lifecycle: distributed fine-tuning, DPO/GRPO alignment, LLM-as-judge evaluation, multimodal
 training, and a complete **23-notebook serving track** (vLLM, quantization, speculative decoding,
 observability, capacity planning, structured output, multi-LoRA, long context, MoE, RAG/agents,
@@ -44,6 +44,12 @@ Everything is sized for **Kaggle's free 2×T4** or **Colab's free T4**, with sma
   learn it square by square, race five exploration strategies against your own candy-machine strategy, and
   click right/wrong answers to see how GRPO, Dr. GRPO, RLOO, QAE and Pass@k share out credit. Its JavaScript
   is tested against `pocketrl` to agree exactly (`tools/test_playground.py`).
+- [**Inference Lift**](https://sugeerth.github.io/gpu-training-notebooks/demo/inference-lift.html)
+  — a real LLM made ~15× faster one measured step at a time, with the profiler's breakdown, a roofline
+  calculator, a **speculative decoding simulator** (race it against plain decoding, and watch the acceptance rule
+  reproduce the big model's distribution exactly), and every attention variant scored by perplexity. Drop in the
+  JSON your own Colab run saves and the page redraws with your hardware. Its math is tested against `pocketinfer`
+  (`tools/test_inference_lift.py`).
 - [**The Serving Console**](https://sugeerth.github.io/gpu-training-notebooks/demo/serving-console.html)
   — the full model. KV pool, tensor-parallel width, decode throughput, TTFT and cost per million
   tokens, with **every step of the arithmetic shown**, plus a roofline chart and triage for pasted
@@ -82,6 +88,30 @@ llm.compare(task, base, ["grpo", "dapo", mine], steps=120)
 
 Every animation also renders as a still image, so the notebooks read well on GitHub and run unchanged on Colab
 and Kaggle.
+
+## Make an LLM fast, from scratch: `pocketinfer`
+
+[`pocketinfer/`](pocketinfer/) is a Llama-style model in ~250 lines of PyTorch that loads real SmolLM2 weights,
+matches `transformers` bit for bit, and has every inference trick as a switch you can measure alone:
+
+| | Notebook | You learn |
+|---|---|---|
+| 1 | [Inference_Lift_From_Scratch](Inference_Lift_From_Scratch.ipynb) | the roofline, then the ladder: KV cache → static cache → SDPA → 16-bit → int8 → int4 → `torch.compile`, profiled at every rung |
+| 2 | [Speculative_Decoding_From_Scratch](Speculative_Decoding_From_Scratch.ipynb) | why it's exact (proof + 20,000-sample check), the speedup math, five drafters incl. Medusa heads and an EAGLE-style drafter trained in minutes |
+| 3 | [Attention_Variants_Measured](Attention_Variants_Measured.ipynb) | attention sinks, sliding windows, top-k, MoBA/NSA block-sparse, KIVI KV quantization, MLA-style latent KV, all scored by perplexity |
+
+```bash
+pip install "git+https://github.com/sugeerth/gpu-training-notebooks.git#subdirectory=pocketinfer"
+```
+
+```python
+from pocketinfer import perf, spec
+for rung in perf.ladder("HuggingFaceTB/SmolLM2-360M-Instruct", prompt, bw=perf.bandwidth()):
+    ...   # one optimization at a time: tok/s, ms/token, GB/token, % of the memory roofline
+spec.bench(target, spec.PromptLookup(), prompt)   # speedup, acceptance rate, identical output
+```
+
+All three run on a laptop CPU (the numbers in them were measured on 4 cores) and re-measure on a free Colab T4.
 
 ## The learning path
 
@@ -225,6 +255,9 @@ into a diagnosis and points you at the one notebook that fixes it.
 |---|---|---|
 | [Anatomy_Of_A_Decode_Step](Anatomy_Of_A_Decode_Step.ipynb) | Where the milliseconds actually go in **one decode step** — GEMMs, attention, sampling, launch overhead — an interactive budget you can re-proportion, a map of **which optimization cuts which slice**, and a portable CUDA/ROCm profiler | CPU ✨ |
 | [Attention_Kernels_From_Scratch](Attention_Kernels_From_Scratch.ipynb) | **Implement FlashAttention in NumPy and verify it to machine precision.** Online softmax from the running-max identity, tiling and the IO argument, FlashDecoding's split-K for batch-1 long context, PagedAttention as a one-line change to the loop, and why FA-3's speed is Hopper-specific even though the algorithm is not | CPU ✨ |
+| [Inference_Lift_From_Scratch](Inference_Lift_From_Scratch.ipynb) | **Make a real LLM ~15× faster and measure every step.** A from-scratch Llama on real SmolLM2 weights (bit-exact vs transformers), the roofline measured on your hardware, then KV cache → SDPA → 16-bit → int8/int4 kernels → `torch.compile`, each profiled | ✨ CPU or T4 |
+| [Speculative_Decoding_From_Scratch](Speculative_Decoding_From_Scratch.ipynb) | **Guess cheaply, check in one pass, keep the exact output.** The acceptance rule and its proof, E = (1−αᵏ⁺¹)/(1−α), and five drafters measured on six tasks, incl. Medusa heads and an EAGLE-style drafter trained here | ✨ CPU or T4 |
+| [Attention_Variants_Measured](Attention_Variants_Measured.ipynb) | **The KV cache is the new bottleneck.** Attention sinks, windows, top-k, block-sparse (MoBA/NSA), KIVI KV quantization and MLA-style latent KV on a real model, scored by perplexity | ✨ CPU or T4 |
 | [The_Optimization_Stack](The_Optimization_Stack.ipynb) | **Why gains don't multiply.** A *computed* interaction matrix (which optimizations fight, which unlock each other), bottleneck migration as you stack, the waterfall vs the brochure, and a search for the best stack under an accuracy-risk and effort budget | CPU ✨ |
 
 > ✨ = no GPU required. The GPU-only sections in these notebooks are gated and skip cleanly on CPU.
@@ -260,6 +293,8 @@ python tools/audit_consistency.py    # constants shared by 2+ notebooks must agr
 python tools/verify_console.py       # demo/ console must reproduce the notebook's model exactly
 python -m pytest pocketrl/tests -q   # the RL framework
 python tools/test_playground.py      # the RL Playground's JS must match pocketrl
+python -m pytest pocketinfer/tests -q   # the inference engine: exact caches, exact speculative decoding
+python tools/test_inference_lift.py  # the Inference Lift page's JS must match pocketinfer
 python tools/e2e_pipeline.py --dry-run   # the train->serve gates, no GPU needed
 ```
 

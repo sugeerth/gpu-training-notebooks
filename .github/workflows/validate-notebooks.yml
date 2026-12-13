@@ -3,9 +3,9 @@ name: Validate notebooks
 on:
   push:
     branches: ["**"]
-    paths: ["**.ipynb", "tools/**", "demo/**", "scripts/**", "pocketrl/**", ".github/workflows/validate-notebooks.yml"]
+    paths: ["**.ipynb", "tools/**", "demo/**", "scripts/**", "pocketrl/**", "pocketinfer/**", ".github/workflows/validate-notebooks.yml"]
   pull_request:
-    paths: ["**.ipynb", "tools/**", "demo/**", "scripts/**", "pocketrl/**", ".github/workflows/validate-notebooks.yml"]
+    paths: ["**.ipynb", "tools/**", "demo/**", "scripts/**", "pocketrl/**", "pocketinfer/**", ".github/workflows/validate-notebooks.yml"]
   workflow_dispatch:
 
 jobs:
@@ -36,6 +36,8 @@ jobs:
         run: python tools/test_runner.py
       - name: The RL notebooks must match the scripts they embed
         run: python tools/make_rl_notebooks.py --check
+      - name: The inference notebooks must match their cell modules
+        run: python tools/make_infer_notebooks.py --check
       - name: Learning-path nav is numbered from one list
         run: python tools/renumber_nav.py --check
       - name: Stays RL environment - solvable, unhackable, and identical in Python and the browser
@@ -61,6 +63,26 @@ jobs:
       - name: The RL Playground's JavaScript computes exactly what pocketrl computes
         run: python tools/test_playground.py
 
+  pocketinfer:
+    name: pocketinfer engine and Inference Lift page
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install pocketinfer (CPU torch)
+        run: |
+          pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+          pip install --quiet -e ./pocketinfer pytest transformers
+      - name: Unit tests - matches transformers, exact caches, exact speculative decoding, kernels match
+        run: python -m pytest pocketinfer/tests -q
+      - name: The Inference Lift page's JavaScript computes exactly what pocketinfer computes
+        run: python tools/test_inference_lift.py
+
   execute:
     name: Execute CPU-only notebooks
     runs-on: ubuntu-latest
@@ -77,9 +99,13 @@ jobs:
           pip install --quiet torch --index-url https://download.pytorch.org/whl/cpu
           # the RL notebooks import pocketrl: install this commit's copy, not the one on main
           pip install --quiet -e ./pocketrl
+          # the inference notebooks import pocketinfer (and compare against transformers)
+          pip install --quiet -e ./pocketinfer transformers
       - name: Run the notebooks that need no GPU
         env:
           POCKETRL_STATIC: "1"   # animations render as their last frame: same code path, smaller reports
+          POCKETINFER_QUICK: "1" # the inference notebooks use SmolLM2-135M and short runs: same code paths
+          HF_HUB_DISABLE_XET: "1"
         run: python tools/run_notebooks.py --set cpu --timeout 900
       - name: End-to-end pipeline gates (no GPU required)
         run: python tools/e2e_pipeline.py --dry-run

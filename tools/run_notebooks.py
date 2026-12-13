@@ -57,6 +57,9 @@ CPU_NOTEBOOKS = [
     "RL_102_Grid_Worlds_And_Values.ipynb",     # pocketrl: grid worlds, ~10 s
     "RL_103_Deep_RL_CartPole.ipynb",           # pocketrl: DQN / A2C / PPO, ~1 min
     "RL_Frontier_2026_Implemented.ipynb",      # pocketrl: 2025-26 methods, ~3 min
+    "Inference_Lift_From_Scratch.ipynb",       # pocketinfer (QUICK in CI): the ladder on SmolLM2-135M
+    "Speculative_Decoding_From_Scratch.ipynb", # pocketinfer: exactness, theory, five drafters
+    "Attention_Variants_Measured.ipynb",       # pocketinfer: sinks, sparse, KV quant, latent KV
     "From_FineTune_To_Production.ipynb",
     "VLM_Serving_Token_Explosion.ipynb",
     "VLM_Optimization_Techniques.ipynb",

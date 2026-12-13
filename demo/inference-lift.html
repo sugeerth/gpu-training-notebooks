@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inference Lift: make an LLM fast, measured</title>
+<meta name="description" content="Measured, from-scratch LLM inference optimization: the optimization ladder from 3.7 to 62.5 tokens/s, the roofline, a speculative decoding simulator with an exactness check, and attention variants (sinks, sparse, KV quantization, MLA) scored by perplexity. Load your own Colab results.">
+<link rel="stylesheet" href="stays-arena.css">
+<style>
+  :root { --c0:#257de0; --c1:#f47230; --c2:#00b894; --c3:#f2a600; --c4:#ee7fac; --c5:#008a17; --c6:#6a4ce2; --c7:#ec4647; }
+  .modes { display:flex; gap:8px; flex-wrap:wrap; margin:0 0 16px; }
+  .modes button[aria-pressed="true"] { background:var(--accent); color:var(--panel); border-color:var(--accent); }
+  .pane { display:none; } .pane.on { display:block; }
+  .two { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:16px; align-items:start; }
+  .even { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; align-items:start; }
+  @media (max-width:900px) { .two, .even { grid-template-columns:1fr; } }
+  .stack > * + * { margin-top:16px; }
+  .controls { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; margin:8px 0; font-family:var(--mono); font-size:12.5px; }
+  .controls label { display:flex; align-items:center; gap:6px; color:var(--ink-2); }
+  .controls input[type=range] { width:110px; padding:0; }
+  .controls output { min-width:40px; color:var(--ink); }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin:10px 0; }
+  .stats.three { grid-template-columns:repeat(3,1fr); }
+  @media (max-width:560px) { .stats { grid-template-columns:repeat(2,1fr); } }
+  #l-stats .stat { background:var(--panel); border:1px solid var(--line-soft); }
+  .stat { background:var(--ground); border-radius:8px; padding:8px 10px; }
+  .stat b { display:block; font-family:var(--mono); font-size:21px; }
+  .stat span { font-family:var(--mono); font-size:11px; color:var(--ink-3); }
+  .explain { font-size:15px; } .explain code, .muted code { background:var(--ground); padding:1px 5px; border-radius:5px; }
+  .eq { font-family:var(--mono); font-size:12.5px; background:var(--ground); border-radius:8px; padding:9px 11px; margin:8px 0; white-space:pre-wrap; }
+  .legend { font-family:var(--mono); font-size:11.5px; color:var(--ink-3); display:flex; gap:14px; flex-wrap:wrap; margin-top:6px; }
+  .sw { display:inline-block; width:10px; height:10px; border-radius:2px; vertical-align:-1px; margin-right:4px; }
+  svg { width:100%; height:auto; display:block; overflow:visible; }
+  svg text { font-family:var(--mono); fill:var(--ink-2); font-size:11px; }
+  svg .val { fill:var(--ink); }
+  svg .axis { stroke:var(--line); } svg .grid { stroke:var(--line-soft); }
+  .lanes { font-family:var(--mono); font-size:12px; }
+  .lane { display:flex; align-items:center; gap:8px; margin:6px 0; }
+  .lane .name { width:92px; color:var(--ink-2); flex:none; }
+  .lane .track { flex:1; display:flex; flex-wrap:wrap; gap:2px; min-height:22px; background:var(--ground); border-radius:6px; padding:3px; }
+  .tok { width:11px; height:16px; border-radius:3px; display:inline-block; }
+  .tok.plain { background:var(--ink-3); } .tok.ok { background:var(--c2); } .tok.fix { background:var(--c0); } .tok.bad { background:var(--c7); opacity:.45; }
+  .lane .count { width:150px; text-align:right; color:var(--ink); flex:none; }
+  @media (max-width:560px) { .lane { flex-wrap:wrap; } .lane .track { order:3; flex-basis:100%; } .lane .count { width:auto; margin-left:auto; } }
+  #m-dots { overflow-x:auto; } #m-dots svg { min-width:720px; }
+  table.t { width:100%; border-collapse:collapse; font-family:var(--mono); font-size:12px; }
+  table.t th { text-align:left; color:var(--ink-3); font-weight:600; border-bottom:1px solid var(--line); padding:5px 6px; }
+  table.t td { border-bottom:1px solid var(--line-soft); padding:5px 6px; }
+  table.t td.n { text-align:right; }
+  .tip { position:fixed; pointer-events:none; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:6px 9px; font-family:var(--mono); font-size:12px; box-shadow:var(--shadow); display:none; z-index:10; max-width:280px; }
+  .src { font-family:var(--mono); font-size:12px; color:var(--ink-3); }
+  .drop { border:2px dashed var(--line); border-radius:12px; padding:22px; text-align:center; font-family:var(--mono); font-size:13px; color:var(--ink-2); }
+  .drop.over { border-color:var(--accent); }
+  .muted { color:var(--ink-3); font-size:13px; }
+  footer { margin-top:28px; font-size:14px; color:var(--ink-2); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Inference Lift</h1>
+      <p class="sub">A real language model, made <b id="lift-x">many times faster</b> one measured step at a time, on a 4-core CPU.
+      Every number on this page was measured by the <a href="https://github.com/sugeerth/gpu-training-notebooks/tree/main/pocketinfer">pocketinfer</a>
+      notebooks (a from-scratch Llama that loads SmolLM2), and every formula is the one they use. Run the notebooks on a free Colab GPU and
+      <a href="#" data-goto="yours">load your own results</a> to see them here.</p>
+    </div>
+    <p class="crumbs"><a href="../index.html">gpu-training-notebooks</a> · <a href="rl-playground.html">RL Playground</a><br>
+    <span id="src-label" class="src">loading measurements…</span></p>
+  </header>
+
+  <nav class="modes" id="modes" aria-label="Sections">
+    <button type="button" data-pane="ladder" aria-pressed="true">⚡ The ladder</button>
+    <button type="button" data-pane="spec" aria-pressed="false">🎯 Speculative decoding</button>
+    <button type="button" data-pane="attn" aria-pressed="false">🧠 Attention &amp; KV cache</button>
+    <button type="button" data-pane="yours" aria-pressed="false">📂 Your results</button>
+  </nav>
+
+  <!-- ===================================================================== LADDER -->
+  <section class="pane on" id="pane-ladder">
+    <div class="stats" id="l-stats"></div>
+    <div class="two">
+      <div class="stack">
+        <div class="panel">
+          <h2>One optimization at a time <span class="aside">decode tokens/s, batch 1, measured</span></h2>
+          <div id="l-ladder"></div>
+          <p class="muted">Each bar keeps everything to its left and adds one switch. The ×number is the gain over the previous rung. Hover a bar for ms/token, GB read per token and % of the memory roofline.</p>
+        </div>
+        <div class="panel">
+          <h2>Where one decode step's milliseconds go <span class="aside">PyTorch profiler</span></h2>
+          <div id="l-profile"></div>
+          <p class="muted">Grey is time no operation accounts for: Python and per-op launch overhead. Small models are
+          <b>overhead-bound</b>: shrinking the weights shrinks the blue, not the grey. That's why <code>torch.compile</code> and CUDA graphs matter.</p>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="panel explain">
+          <h2>The one equation</h2>
+          <p>At batch 1, a decode step reads <b>every weight once</b> to make one token, and does only ~2 FLOPs per weight. Memory, not math, sets the speed:</p>
+          <div class="eq">time per token ≥ bytes of weights ÷ memory bandwidth
+tokens/s ≤ bandwidth ÷ (parameters × bytes per weight)</div>
+          <p>So the levers are: <b>read fewer bytes</b> (16-bit, int8, int4), <b>waste less time around the reads</b>
+          (fused kernels, compile), and <b>get more tokens per read</b> (batching, speculative decoding).</p>
+        </div>
+        <div class="panel">
+          <h2>Roofline calculator</h2>
+          <div class="controls">
+            <label>model <select id="r-model"></select></label>
+            <label>weights <select id="r-bits"><option value="2">16-bit</option><option value="1">int8 / fp8</option><option value="0.5" selected>int4</option></select></label>
+          </div>
+          <div class="controls">
+            <label>hardware <select id="r-hw"></select></label>
+            <label>batch <input type="range" id="r-batch" min="0" max="8" value="0"><output id="r-batch-o">1</output></label>
+          </div>
+          <div class="stats three" id="r-stats"></div>
+          <p class="muted" id="r-note"></p>
+        </div>
+      </div>
+    </div>
+    <div class="even" style="margin-top:16px">
+      <div class="panel">
+        <h2>Long context: the KV cache joins the bill <span class="aside">ms per token</span></h2>
+        <div id="l-context"></div>
+        <p class="muted">Measured vs the roofline prediction (weights + KV cache) ÷ bandwidth. The measured slope is steeper: on a CPU,
+        attention over a long cache is not a bandwidth-optimal kernel. FlashDecoding exists to fix exactly that on GPUs.</p>
+      </div>
+      <div class="panel">
+        <h2>Batching: more tokens per weight read <span class="aside">total tokens/s</span></h2>
+        <div id="l-batch"></div>
+        <p class="muted">Serve several users at once and each weight read makes several tokens. Throughput climbs almost for free
+        until the arithmetic intensity reaches the hardware's ridge point.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== SPECULATIVE -->
+  <section class="pane" id="pane-spec">
+    <div class="two">
+      <div class="stack">
+        <div class="panel">
+          <h2>Speculative decoding simulator</h2>
+          <p class="explain" style="margin-top:0">A cheap drafter guesses <b>k</b> tokens; the big model checks them all in <b>one</b> pass
+          (as cheap as one token, because decode is memory-bound); keep the correct prefix plus one token the big model adds.</p>
+          <div class="controls">
+            <label>acceptance α <input type="range" id="s-a" min="0" max="0.98" step="0.01" value="0.75"><output id="s-a-o"></output></label>
+            <label>guesses k <input type="range" id="s-k" min="1" max="12" value="4"><output id="s-k-o"></output></label>
+          </div>
+          <div class="controls">
+            <label>draft cost c <input type="range" id="s-c" min="0" max="0.6" step="0.01" value="0.08"><output id="s-c-o"></output></label>
+            <label>verify extra v/token <input type="range" id="s-v" min="0" max="0.15" step="0.01" value="0.03"><output id="s-v-o"></output></label>
+            <label>preset <select id="s-preset"></select></label>
+          </div>
+          <div class="stats" id="s-stats"></div>
+          <div class="lanes" id="s-lanes"></div>
+          <div class="controls"><button type="button" id="s-run" class="primary">▶ race</button>
+            <span class="legend"><span><i class="sw" style="background:var(--c2)"></i>accepted guess</span>
+            <span><i class="sw" style="background:var(--c0)"></i>big model's own token</span>
+            <span><i class="sw" style="background:var(--c7);opacity:.45"></i>rejected guess (wasted)</span></span></div>
+        </div>
+        <div class="panel">
+          <h2>Speedup vs k <span class="aside">theory for your α, c, v</span></h2>
+          <div id="s-curve"></div>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="panel explain">
+          <h2>The math</h2>
+          <div class="eq">tokens per pass  E = 1 + α + α² + … + αᵏ = (1 − αᵏ⁺¹) / (1 − α)
+speedup ≈ E / (1 + c·k + v)</div>
+          <p>Need <b>high α</b> (the drafter agrees with the big model) <i>and</i> <b>low c</b> (it's cheap). More guesses help less and less:
+          no k beats <code>1/(1−α)</code> tokens per pass.</p>
+        </div>
+        <div class="panel">
+          <h2>Why the output is exact</h2>
+          <p class="muted" style="margin-top:0">Accept a guess x with probability min(1, p(x)/q(x)); on rejection, draw from max(0, p − q).
+          Below, a drafter q that disagrees with the big model p, run <b>20,000</b> times with that rule. The emitted tokens follow <b>p</b>, not q.</p>
+          <div class="controls"><label>how wrong the drafter is <input type="range" id="x-mis" min="0" max="1" step="0.05" value="0.8"><output id="x-mis-o"></output></label>
+            <button type="button" id="x-run">resample</button></div>
+          <div id="x-chart"></div>
+          <p class="muted" id="x-note"></p>
+        </div>
+        <div class="panel">
+          <h2>Measured drafters <span class="aside" id="m-target"></span></h2>
+          <div id="m-table"></div>
+          <p class="muted">Average over the six tasks of the notebook (story, explain, list, code, code edit, summarize). Medusa and
+          EAGLE-style drafters were trained for minutes on a CPU, so they accept less than the hours-trained real ones.</p>
+        </div>
+      </div>
+    </div>
+    <div class="panel" style="margin-top:16px">
+      <h2>Measured speedup by task and drafter <span class="aside">wall clock, plain vs speculative, alternated</span></h2>
+      <div id="m-dots"></div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== ATTENTION -->
+  <section class="pane" id="pane-attn">
+    <div class="two">
+      <div class="stack">
+        <div class="panel">
+          <h2>KV cache calculator</h2>
+          <div class="controls">
+            <label>model <select id="k-model"></select></label>
+            <label>context <input type="range" id="k-ctx" min="0" max="10" value="5"><output id="k-ctx-o"></output></label>
+          </div>
+          <div class="controls">
+            <label>KV bits <select id="k-bits"><option value="16">16</option><option value="8">8 (KIVI int8 / fp8)</option><option value="4">4 (KIVI int4)</option></select></label>
+            <label>window <select id="k-win"><option value="0">full attention</option><option value="4096">4,096 + sinks</option><option value="1024">1,024 + sinks</option></select></label>
+            <label>users <input type="range" id="k-users" min="0" max="6" value="0"><output id="k-users-o"></output></label>
+          </div>
+          <div class="stats" id="k-stats"></div>
+          <div id="k-bars"></div>
+          <p class="muted" id="k-note"></p>
+        </div>
+        <div class="panel">
+          <h2>Every variant, measured <span class="aside" id="a-dense"></span></h2>
+          <div id="a-frontier"></div>
+          <div class="legend" id="a-legend"></div>
+          <p class="muted">Perplexity on held-out WikiText-2, relative to dense attention, vs the fraction of the KV cache each token keeps
+          (or of the keys it reads). Bottom-left is better; points on the dashed line are free. Post-hoc changes on SmolLM2-360M, no fine-tuning.</p>
+        </div>
+      </div>
+      <div class="stack">
+        <div class="panel explain">
+          <h2>Why the KV cache matters</h2>
+          <div class="eq">KV bytes per token = 2 × layers × KV heads × head dim × bytes</div>
+          <p>Every decoded token reads <b>all of it</b> for every previous token. At 128k tokens, Llama-2-7B's KV cache would be
+          five times its weights. Three ways out: <b>read fewer keys</b> (windows, sparse attention), <b>store fewer bits</b>
+          (KV quantization), <b>store fewer numbers</b> (GQA, MLA).</p>
+        </div>
+        <div class="panel">
+          <h2>What we found</h2>
+          <table class="t" id="a-findings"></table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== YOURS -->
+  <section class="pane" id="pane-yours">
+    <div class="even">
+      <div class="panel explain">
+        <h2>Measure your own hardware</h2>
+        <p>Open a notebook in Colab, pick <i>Runtime → Change runtime type → T4 GPU</i> (free), and <i>Run all</i>. Each one saves its
+        numbers to a JSON file in the Colab file browser (the folder icon on the left). Download it and drop it here.</p>
+        <table class="t">
+          <tr><th>notebook</th><th>saves</th></tr>
+          <tr><td><a href="https://colab.research.google.com/github/sugeerth/gpu-training-notebooks/blob/main/Inference_Lift_From_Scratch.ipynb">Inference Lift From Scratch</a></td><td>inference_results.json</td></tr>
+          <tr><td><a href="https://colab.research.google.com/github/sugeerth/gpu-training-notebooks/blob/main/Speculative_Decoding_From_Scratch.ipynb">Speculative Decoding From Scratch</a></td><td>spec_results.json</td></tr>
+          <tr><td><a href="https://colab.research.google.com/github/sugeerth/gpu-training-notebooks/blob/main/Attention_Variants_Measured.ipynb">Attention Variants, Measured</a></td><td>attention_results.json</td></tr>
+        </table>
+        <p class="muted">Files stay in your browser: nothing is uploaded anywhere.</p>
+      </div>
+      <div class="panel">
+        <h2>Load results</h2>
+        <label class="drop" id="drop">drop one or more results .json files here, or <input type="file" id="file" accept=".json,application/json" multiple></label>
+        <div class="controls"><button type="button" id="reset">back to the reference measurements</button></div>
+        <div id="loaded" class="muted"></div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    The engine, notebooks and tests: <a href="https://github.com/sugeerth/gpu-training-notebooks/tree/main/pocketinfer">pocketinfer</a> ·
+    reference measurements from a 4-core cloud CPU, which vary ±20% run to run · formulas checked against the Python by
+    <code>tools/test_inference_lift.py</code>.
+  </footer>
+</div>
+<div class="tip" id="tip"></div>
+<script src="infer-core.js"></script>
+<script src="inference-lift.js"></script>
+</body>
+</html>
