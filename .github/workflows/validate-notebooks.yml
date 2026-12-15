@@ -83,6 +83,21 @@ jobs:
       - name: The Inference Lift page's JavaScript computes exactly what pocketinfer computes
         run: python tools/test_inference_lift.py
 
+  agentlightning:
+    name: Agent Lightning wiring for the Stays agent
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Agent Lightning (+ verl's config files only; training itself needs a GPU)
+        run: |
+          pip install --quiet "agentlightning==1.0.4" transformers
+          pip install --quiet --no-deps "verl==0.7.1"
+      - name: Real agl-server + agl-controller + StaysAgent against a scripted model; verl config keys exist
+        run: python tools/test_agl_stays.py
+
   execute:
     name: Execute CPU-only notebooks
     runs-on: ubuntu-latest
