@@ -8,6 +8,7 @@
   RL_Agent_Stays_Environment.ipynb   ← tools/rl_nb_agent.py      + scripts/stays_env.py, scripts/train_stays_grpo.py
   Nemotron_RL_Recipe.ipynb           ← tools/rl_nb_nemotron.py   + scripts/rl_zoo.py
   RL_101 / RL_102 / RL_103 / RL_Frontier_2026_Implemented  ← tools/rl_nb_101.py ... (they pip-install pocketrl/)
+  Agent_Lightning_Stays_GPU.ipynb    ← tools/rl_nb_agl.py (clones the repo; runs scripts/run_stays_agl.sh)
 
 The learning-path nav cell (cell 0) is kept as it is on disk; tools/renumber_nav.py owns it.
 """
@@ -27,7 +28,7 @@ import rl_nb_101  # noqa: E402
 EMBED = {"{RL_ZOO}": "scripts/rl_zoo.py", "{STAYS_ENV}": "scripts/stays_env.py",
          "{TRAIN_SCRIPT}": "scripts/train_stays_grpo.py"}
 NOTEBOOKS = [rl_nb_explained, rl_nb_agent, rl_nb_nemotron, rl_nb_101]
-for _name in ("rl_nb_102", "rl_nb_103", "rl_nb_frontier"):
+for _name in ("rl_nb_102", "rl_nb_103", "rl_nb_frontier", "rl_nb_agl"):
     if (REPO / "tools" / f"{_name}.py").exists():
         NOTEBOOKS.append(__import__(_name))
 

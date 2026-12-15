@@ -1,6 +1,6 @@
 # GPU Training Notebooks
 
-Train an LLM, then actually serve it — for free. **56 self-contained notebooks** covering the full
+Train an LLM, then actually serve it — for free. **57 self-contained notebooks** covering the full
 lifecycle: distributed fine-tuning, DPO/GRPO alignment, LLM-as-judge evaluation, multimodal
 training, and a complete **23-notebook serving track** (vLLM, quantization, speculative decoding,
 observability, capacity planning, structured output, multi-LoRA, long context, MoE, RAG/agents,
@@ -150,6 +150,7 @@ All three run on a laptop CPU (the numbers in them were measured on 4 cores) and
 | [**RL_PostTraining_Explained**](RL_PostTraining_Explained.ipynb) | **Every RL post-training algorithm, written from its formula and trained on one toy task in ~4 minutes on CPU:** REINFORCE, PPO, RLOO, GRPO, Dr. GRPO, DAPO, GSPO, CISPO, SAPO, REINFORCE++; DPO / KTO / SimPO / ORPO offline vs online; on-policy distillation; the train/inference mismatch (TIS, IcePop). Learning, entropy and wasted-group curves; the TRL setting for each | CPU (no GPU) |
 | [**RL_Frontier_2026_Implemented**](RL_Frontier_2026_Implemented.ipynb) | **The 2025–26 RL research, implemented and tested honestly.** QAE, Pass@k training, Clip-Cov / KL-Cov, forking tokens, OAPL off-policy RL, IsoCompute rollout allocation, Goldilocks curricula, TTRL label-free RL and GiGPO agent credit, each with a ✅ / ➖ / ❌ verdict at toy scale, a method family tree, and your own recipe in one line | CPU (no GPU) |
 | [**RL_Agent_Stays_Environment**](RL_Agent_Stays_Environment.ipynb) | **Train a tool-using agent to book the cheapest hotel or Airbnb with GRPO.** A verifiable environment (search, details, quotes, booking), reward-hacking tests, baseline → TRL `environment_factory` training → after, a live Gradio app, and replay in the [Stays Arena](https://sugeerth.github.io/gpu-training-notebooks/demo/stays-arena.html). Presets for T4 → A100 → H100 → 8×H100 | Colab T4 · Kaggle · A100 / H100 |
+| [**Agent_Lightning_Stays_GPU**](Agent_Lightning_Stays_GPU.ipynb) | **The same booking agent, trained with Microsoft's [Agent Lightning](https://github.com/microsoft/agent-lightning).** The agent stays a plain tool loop behind an OpenAI-style endpoint; Agent Lightning's gateway records each call with its token ids, the controller runs one agent process per task, and verl does GRPO. Adapted to a free T4 (fp16 vLLM, fp32 training, SDPA attention); a CPU test checks the whole loop with a scripted model | GPU only: Colab T4 · Kaggle · A100 / L4 / H100 |
 | [**Nemotron_RL_Recipe**](Nemotron_RL_Recipe.ipynb) | **NVIDIA's Nemotron 3 RL recipe, rebuilt trick by trick** (leave-one-out baseline, clip-higher, token-level loss, masked IS, overlong filtering, ProRL reference resets), a real ProRL-trained model vs its base with pass@k on a free T4, NVIDIA's workplace-assistant RL data, and which RL benchmarks to report | CPU + Colab T4 |
 
 ### 4 · Evaluation
@@ -293,6 +294,7 @@ python tools/audit_consistency.py    # constants shared by 2+ notebooks must agr
 python tools/verify_console.py       # demo/ console must reproduce the notebook's model exactly
 python -m pytest pocketrl/tests -q   # the RL framework
 python tools/test_playground.py      # the RL Playground's JS must match pocketrl
+python tools/test_agl_stays.py      # Agent Lightning server + controller + StaysAgent, scripted model (Python 3.12+)
 python -m pytest pocketinfer/tests -q   # the inference engine: exact caches, exact speculative decoding
 python tools/test_inference_lift.py  # the Inference Lift page's JS must match pocketinfer
 python tools/e2e_pipeline.py --dry-run   # the train->serve gates, no GPU needed

@@ -553,7 +553,7 @@
   <h1>GPU Training Lab</h1>
   <p>Production-grade ML training notebooks. DPO, RLHF, LoRA, Diffusion, Audio, Vision — all runnable for free on Kaggle T4x2 or Google Colab.</p>
   <div class="hero-stats">
-    <div class="hero-stat"><div class="num">56</div><div class="label">Notebooks</div></div>
+    <div class="hero-stat"><div class="num">57</div><div class="label">Notebooks</div></div>
     <div class="hero-stat"><div class="num">23</div><div class="label">Serving track</div></div>
     <div class="hero-stat"><div class="num">Free</div><div class="label">GPU Required</div></div>
   </div>
@@ -1195,6 +1195,21 @@
         <a class="btn btn-colab" href="https://colab.research.google.com/github/sugeerth/gpu-training-notebooks/blob/main/RL_Agent_Stays_Environment.ipynb" target="_blank">Colab</a>
         <a class="btn btn-github" href="https://kaggle.com/kernels/welcome?src=https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_Agent_Stays_Environment.ipynb" target="_blank">Kaggle</a>
         <a class="btn btn-github" href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/RL_Agent_Stays_Environment.ipynb" target="_blank">View</a>
+      </div>
+    </div>
+    <div class="card" data-category="alignment training">
+      <div class="card-tags">
+        <span class="tag tag-rlhf">Agent RL</span>
+        <span class="tag tag-lora">Agent Lightning</span>
+        <span class="tag tag-free">Free GPU</span>
+      </div>
+      <h3>Train the Same Agent with Agent Lightning</h3>
+      <p class="card-desc">Microsoft's Agent Lightning trains an agent without changing it: a gateway records every model call with its token ids, and verl runs GRPO on the stitched trajectories. The booking agent stays a plain tool loop. The stack is adapted to a free T4 (fp16 vLLM, fp32 training, SDPA), and the notebook stops if no GPU is attached.</p>
+      <div class="card-stack"><strong>Model:</strong> Qwen3 0.6B (T4) / 1.7B (A100) &bull; <strong>Runs on:</strong> GPU only: T4, L4, A100, H100</div>
+      <div class="card-actions">
+        <a class="btn btn-colab" href="https://colab.research.google.com/github/sugeerth/gpu-training-notebooks/blob/main/Agent_Lightning_Stays_GPU.ipynb" target="_blank">Colab</a>
+        <a class="btn btn-github" href="https://kaggle.com/kernels/welcome?src=https://github.com/sugeerth/gpu-training-notebooks/blob/main/Agent_Lightning_Stays_GPU.ipynb" target="_blank">Kaggle</a>
+        <a class="btn btn-github" href="https://github.com/sugeerth/gpu-training-notebooks/blob/main/Agent_Lightning_Stays_GPU.ipynb" target="_blank">View</a>
       </div>
     </div>
 
